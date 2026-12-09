@@ -1,0 +1,13 @@
+.git
+.gitignore
+.env
+.agent
+.impeccable
+el_cache
+__pycache__
+*.pyc
+*.pyo
+fvi_production.db
+fvi_production.db-wal
+fvi_production.db-shm
+scratch
