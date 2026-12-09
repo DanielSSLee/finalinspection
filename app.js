@@ -415,6 +415,21 @@ function applyStationModeUI() {
     buildPostLamElAxes();
     initPostLamElViewer();
     updatePostLamElImage(null);
+  } else {
+    // On FVI (/), detect Android / mobile / tablet devices and offer a 1-tap relative link to /postlam
+    const noticeEl = document.getElementById('mobile-fvi-notice');
+    const dismissBtn = document.getElementById('btn-dismiss-mobile-fvi');
+    const ua = (navigator.userAgent || '');
+    const isMobileOrTablet = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua)
+      || (navigator.maxTouchPoints > 1 && window.innerWidth <= 1280);
+    if (noticeEl && isMobileOrTablet) {
+      noticeEl.style.display = 'flex';
+      if (dismissBtn) {
+        dismissBtn.addEventListener('click', () => {
+          noticeEl.style.display = 'none';
+        });
+      }
+    }
   }
 }
 
@@ -1651,15 +1666,23 @@ function prefetchModuleData(serial) {
 }
 
 /**
- * Update Conveyor Channel Display Pill
+ * Update Station & Conveyor Channel Display Pill
  */
 function updateQueueDisplay() {
   if (!dom.mqttQueuePill) return;
-  const activeChan = state.stationMode === 'postlam' ? 'POST-LAM' : (state.activeChannel || 'CH88');
+  const isPostLam = state.stationMode === 'postlam';
+  const rawChan = String(state.activeChannel || '').toUpperCase();
+  const chanNum = rawChan.startsWith('CH') ? rawChan : 'CH88';
+  const badgeText = isPostLam ? 'POST-LAM' : `FVI \u00b7 ${chanNum}`;
+  const badgeClass = isPostLam ? 'chan-post-lam' : `chan-${chanNum.toLowerCase()}`;
+
+  dom.mqttQueuePill.title = isPostLam
+    ? 'Locked Station Mode: Post-Lam Visual Inspection'
+    : `Final Visual Inspection — Conveyor Channel ${chanNum}`;
 
   if (dom.queueChannelBadge) {
-    dom.queueChannelBadge.textContent = activeChan;
-    dom.queueChannelBadge.className = `queue-channel-badge chan-${activeChan.toLowerCase()}`;
+    dom.queueChannelBadge.textContent = badgeText;
+    dom.queueChannelBadge.className = `queue-channel-badge ${badgeClass}`;
   }
 }
 

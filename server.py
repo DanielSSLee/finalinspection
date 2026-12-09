@@ -1879,8 +1879,11 @@ class FVIEdgeHandler(BaseHTTPRequestHandler):
         global current_conveyor_panel, active_main_screen_module, _initial_conveyor_seeded
         parsed = urlparse(self.path)
         path = parsed.path
+        path_lower = path.lower()
         query = parse_qs(parsed.query)
         station = _resolve_station_mode(query_params=query)
+        if path_lower == "/postlam" or path_lower.startswith("/postlam/"):
+            station = "postlam"
 
         # 1. Server-Sent Events (SSE) Stream for real-time MQTT Conveyor updates
         if path in ("/api/stream", "/api/conveyor/stream"):
@@ -2472,19 +2475,19 @@ class FVIEdgeHandler(BaseHTTPRequestHandler):
                 self.wfile.write(content)
                 return
 
-        if path in ("/postlam/", "/postlam/second/", "/postlam/screen2/", "/postlam/monitor2/", "/postlam/telemetry/"):
-            clean_dest = path.rstrip("/")
+        if path_lower in ("/postlam/", "/postlam/second/", "/postlam/screen2/", "/postlam/monitor2/", "/postlam/telemetry/"):
+            clean_dest = path_lower.rstrip("/")
             query_str = f"?{parsed.query}" if parsed.query else ""
             self.send_response(302)
             self.send_header("Location", f"{clean_dest}{query_str}")
             self.end_headers()
             return
 
-        if path == "/postlam":
+        if path_lower == "/postlam":
             self._serve_html_with_station(BASE_DIR / "index.html", station_mode="postlam")
             return
 
-        if path in ("/postlam/second", "/postlam/screen2", "/postlam/monitor2", "/postlam/telemetry"):
+        if path_lower in ("/postlam/second", "/postlam/screen2", "/postlam/monitor2", "/postlam/telemetry"):
             self._serve_html_with_station(BASE_DIR / "telemetry.html", station_mode="postlam")
             return
 

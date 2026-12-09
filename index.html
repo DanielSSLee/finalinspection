@@ -30,8 +30,8 @@
 
       <!-- Real-Time Hardware & DB Integration Status Pills -->
       <div class="header-segment status-pills-group" id="header-status-group">
-        <div class="status-indicator-pill status-queue" id="mqtt-queue-pill" title="Active Conveyor Channel (CH88)">
-          <span class="queue-channel-badge" id="queue-channel-badge">CH88</span>
+        <div class="status-indicator-pill status-queue" id="mqtt-queue-pill" title="Final Visual Inspection — Conveyor Channel CH88">
+          <span class="queue-channel-badge chan-ch88" id="queue-channel-badge">FVI &middot; CH88</span>
         </div>
       </div>
 
@@ -138,6 +138,18 @@
 
     <!-- Main Vertical Scrollable Inspection Stack -->
     <main class="vertical-inspection-stack">
+
+      <!-- Mobile / Android Tablet Notice when opened on FVI (/) instead of /postlam -->
+      <div class="mobile-fvi-notice" id="mobile-fvi-notice" style="display: none;" role="alert">
+        <div class="mobile-fvi-notice-text">
+          <strong>Heads up — You are on the Final Visual Inspection (FVI) page.</strong>
+          <span>If you are inspecting Post-Lam on a tablet/phone, add <code>/postlam</code> to the end of the URL or tap the button to switch now.</span>
+        </div>
+        <div class="mobile-fvi-notice-actions">
+          <a href="/postlam" class="console-btn primary" id="btn-go-postlam">Go to Post-Lam &rarr;</a>
+          <button type="button" class="console-btn secondary" id="btn-dismiss-mobile-fvi">Stay on FVI</button>
+        </div>
+      </div>
 
       <!-- Section 1 (Top Strip): Logged Defects Strip for Active Module -->
       <section class="logged-defects-strip" id="logged-defects-strip" aria-label="Current Module Tagged Defects">
