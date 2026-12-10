@@ -195,12 +195,21 @@
       position: relative;
       overflow: hidden;
       box-shadow: var(--shadow-card);
-      transition: transform 0.15s ease, border-color 0.15s ease;
+      cursor: pointer;
+      user-select: none;
+      transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
     }
 
     .kpi-card:hover {
       transform: translateY(-1px);
-      border-color: rgba(56, 189, 248, 0.4);
+      border-color: var(--card-accent, rgba(56, 189, 248, 0.55));
+      background-color: var(--bg-card);
+    }
+
+    .kpi-card.active-kpi {
+      border-color: var(--card-accent, var(--color-accent));
+      background-color: var(--bg-card);
+      box-shadow: 0 0 0 1px var(--card-accent, var(--color-accent)), var(--shadow-card);
     }
 
     .kpi-card::before {
@@ -374,6 +383,63 @@
       display: flex;
       align-items: center;
       gap: 12px;
+    }
+
+    /* 24-Hour Time Range Filter Bar */
+    .time-range-bar {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .time-range-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .time-range-label {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+
+    .time-input {
+      background-color: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: #ffffff;
+      padding: 6px 9px;
+      border-radius: var(--radius-sm);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      outline: none;
+      color-scheme: dark;
+      transition: border-color 0.15s ease;
+    }
+
+    .time-input:focus {
+      border-color: var(--color-accent);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
+    }
+
+    .time-hour-select {
+      min-width: 88px;
+      cursor: pointer;
+    }
+
+    .time-range-hint {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-dim);
+      margin-left: auto;
     }
 
     /* Switch Control */
@@ -881,9 +947,9 @@
   <!-- Main Container -->
   <main class="main-content">
 
-    <!-- KPI Summary Ribbon -->
+    <!-- KPI Summary Ribbon (Click any card to filter by that grade) -->
     <section class="kpi-ribbon" aria-label="Scanned Modules Statistics">
-      <div class="kpi-card" id="kpi-total">
+      <div class="kpi-card active-kpi" id="kpi-total" data-grade="ALL" role="button" tabindex="0" title="Click to show all grades">
         <div class="kpi-label">
           <span>Total Scanned</span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
@@ -897,7 +963,7 @@
         </div>
       </div>
 
-      <div class="kpi-card grade-a" id="kpi-grade-a">
+      <div class="kpi-card grade-a" id="kpi-grade-a" data-grade="A" role="button" tabindex="0" title="Click to filter Grade A">
         <div class="kpi-label">
           <span>Grade A (Prime)</span>
           <span class="grade-db-code" style="color: #34d399;">Code 0</span>
@@ -908,7 +974,7 @@
         </div>
       </div>
 
-      <div class="kpi-card grade-b" id="kpi-grade-b">
+      <div class="kpi-card grade-b" id="kpi-grade-b" data-grade="B" role="button" tabindex="0" title="Click to filter Grade B">
         <div class="kpi-label">
           <span>Grade B (Secondary)</span>
           <span class="grade-db-code" style="color: #38bdf8;">Code 1</span>
@@ -919,7 +985,7 @@
         </div>
       </div>
 
-      <div class="kpi-card grade-r" id="kpi-grade-r">
+      <div class="kpi-card grade-r" id="kpi-grade-r" data-grade="R" role="button" tabindex="0" title="Click to filter Rework (R)">
         <div class="kpi-label">
           <span>Retest / Rework</span>
           <span class="grade-db-code" style="color: #fbbf24;">Code 2</span>
@@ -930,7 +996,7 @@
         </div>
       </div>
 
-      <div class="kpi-card grade-x" id="kpi-grade-x">
+      <div class="kpi-card grade-x" id="kpi-grade-x" data-grade="X" role="button" tabindex="0" title="Click to filter Grade X (Reject)">
         <div class="kpi-label">
           <span>Grade X (Reject)</span>
           <span class="grade-db-code" style="color: #f87171;">Code 3</span>
@@ -990,6 +1056,27 @@
           </svg>
           <span>Export CSV</span>
         </button>
+      </div>
+
+      <!-- 24-Hour Time Range Filter (Date + Hour) -->
+      <div class="time-range-bar" aria-label="Time Range Filter (24-Hour)">
+        <div class="time-range-group">
+          <label class="time-range-label" for="filter-start-date">Start:</label>
+          <input type="date" id="filter-start-date" class="time-input" aria-label="Start Date">
+          <select id="filter-start-hour" class="time-input time-hour-select" aria-label="Start Hour (24h)"></select>
+        </div>
+
+        <div class="time-range-group">
+          <label class="time-range-label" for="filter-end-date">End:</label>
+          <input type="date" id="filter-end-date" class="time-input" aria-label="End Date">
+          <select id="filter-end-hour" class="time-input time-hour-select" aria-label="End Hour (24h)"></select>
+        </div>
+
+        <button type="button" class="nav-btn" id="btn-clear-time-range" title="Clear Start/End Time Filter (Show All History)">
+          <span>Clear Time Range</span>
+        </button>
+
+        <span class="time-range-hint" id="time-range-status">24-hour local time • Leave empty for full history</span>
       </div>
     </section>
 
@@ -1077,9 +1164,14 @@
     const state = {
       stationMode: detectedStation,
       records: [],
+      timeScopedRecords: [],
       filteredRecords: [],
       activeGradeFilter: 'ALL',
       searchQuery: '',
+      startDate: '',
+      startHour: '00',
+      endDate: '',
+      endHour: '23:59',
       autoRefreshInterval: null,
       autoRefreshEnabled: true,
       lastSyncTime: null
@@ -1093,6 +1185,13 @@
       searchInput: document.getElementById('table-search'),
       btnClearSearch: document.getElementById('btn-clear-search'),
       filterBtns: document.querySelectorAll('.filter-btn'),
+      kpiCards: document.querySelectorAll('.kpi-card[data-grade]'),
+      startDateInput: document.getElementById('filter-start-date'),
+      startHourSelect: document.getElementById('filter-start-hour'),
+      endDateInput: document.getElementById('filter-end-date'),
+      endHourSelect: document.getElementById('filter-end-hour'),
+      btnClearTimeRange: document.getElementById('btn-clear-time-range'),
+      timeRangeStatus: document.getElementById('time-range-status'),
       toggleAutoRefresh: document.getElementById('toggle-auto-refresh'),
       btnManualRefresh: document.getElementById('btn-manual-refresh'),
       btnExportCsv: document.getElementById('btn-export-csv'),
@@ -1206,11 +1305,8 @@
         
         state.records = data.records || data.inspection || [];
         state.lastSyncTime = new Date();
-        
-        // Update summary counters
-        updateSummaryKpis(data.summary, state.records);
 
-        // Apply active search & filters
+        // Apply active time range, grade, and search filters (also updates KPI counts for the active time range)
         applyFilters();
 
         const srcLabel = data.source === 'MSSQL' ? 'MSSQL PL2 Live' : 'Local SQLite';
@@ -1270,13 +1366,103 @@
     }
 
     /**
-     * Apply active search and grade filters
+     * Populate 24-hour selectors (00:00..23:00 and 23:59 for end)
+     */
+    function populateHourSelectors() {
+      if (dom.startHourSelect) {
+        dom.startHourSelect.innerHTML = '';
+        for (let h = 0; h < 24; h++) {
+          const hh = String(h).padStart(2, '0');
+          const opt = document.createElement('option');
+          opt.value = hh;
+          opt.textContent = `${hh}:00`;
+          dom.startHourSelect.appendChild(opt);
+        }
+        dom.startHourSelect.value = state.startHour;
+      }
+      if (dom.endHourSelect) {
+        dom.endHourSelect.innerHTML = '';
+        for (let h = 0; h < 24; h++) {
+          const hh = String(h).padStart(2, '0');
+          const opt = document.createElement('option');
+          opt.value = hh;
+          opt.textContent = `${hh}:00`;
+          dom.endHourSelect.appendChild(opt);
+        }
+        const optEnd = document.createElement('option');
+        optEnd.value = '23:59';
+        optEnd.textContent = '23:59';
+        dom.endHourSelect.appendChild(optEnd);
+        dom.endHourSelect.value = state.endHour;
+      }
+    }
+
+    function buildLocalBoundaryDate(dateStr, hourVal, isEnd) {
+      if (!dateStr) return null;
+      const parts = dateStr.split('-').map(Number);
+      if (parts.length !== 3 || parts.some(isNaN)) return null;
+      const [y, m, d] = parts;
+      if (hourVal === '23:59') {
+        return new Date(y, m - 1, d, 23, 59, 59, 999);
+      }
+      const hr = parseInt(hourVal, 10);
+      const safeHr = isNaN(hr) ? (isEnd ? 23 : 0) : hr;
+      return isEnd
+        ? new Date(y, m - 1, d, safeHr, 0, 0, 999)
+        : new Date(y, m - 1, d, safeHr, 0, 0, 0);
+    }
+
+    function setActiveGradeFilter(grade) {
+      const nextGrade = String(grade || 'ALL').toUpperCase();
+      state.activeGradeFilter = nextGrade;
+      dom.filterBtns.forEach(b => {
+        b.classList.toggle('active', (b.dataset.grade || '').toUpperCase() === nextGrade);
+      });
+      dom.kpiCards.forEach(card => {
+        card.classList.toggle('active-kpi', (card.dataset.grade || '').toUpperCase() === nextGrade);
+      });
+      applyFilters();
+    }
+
+    /**
+     * Apply active time range, grade, and search filters
      */
     function applyFilters() {
       const q = state.searchQuery.toLowerCase().trim();
       const grade = state.activeGradeFilter.toUpperCase();
+      const startDt = buildLocalBoundaryDate(state.startDate, state.startHour, false);
+      const endDt = buildLocalBoundaryDate(state.endDate, state.endHour, true);
 
-      state.filteredRecords = state.records.filter(r => {
+      // Step 1: Time range scope (determines KPI card totals & percentages)
+      if (startDt || endDt) {
+        state.timeScopedRecords = state.records.filter(r => {
+          const recDt = parseUtcDate(r.tested_at);
+          if (!recDt) return false;
+          if (startDt && recDt < startDt) return false;
+          if (endDt && recDt > endDt) return false;
+          return true;
+        });
+      } else {
+        state.timeScopedRecords = state.records;
+      }
+
+      // Update KPI cards strictly for the active time range (or full history if no time range)
+      updateSummaryKpis(null, state.timeScopedRecords);
+
+      if (dom.timeRangeStatus) {
+        if (startDt || endDt) {
+          const sTxt = state.startDate ? `${state.startDate} ${state.startHour === '23:59' ? '23:59' : state.startHour + ':00'}` : 'Beginning';
+          const eTxt = state.endDate ? `${state.endDate} ${state.endHour === '23:59' ? '23:59' : state.endHour + ':00'}` : 'Now';
+          dom.timeRangeStatus.textContent = `Active range: ${sTxt} → ${eTxt}`;
+          dom.timeRangeStatus.style.color = '#38bdf8';
+        } else {
+          dom.timeRangeStatus.textContent = '24-hour local time • Leave empty for full history';
+          dom.timeRangeStatus.style.color = '';
+        }
+      }
+
+      // Step 2: Apply Grade & Search filters on top of time-scoped records
+      state.filteredRecords = state.timeScopedRecords.filter(r => {
         // 1. Grade filter
         if (grade !== 'ALL') {
           const gInfo = formatGrade(r.grade);
@@ -1290,11 +1476,12 @@
           const mod = (r.module_id || '').toLowerCase();
           const tester = (r.tester_name || '').toLowerCase();
           const time = (r.tested_at || '').toLowerCase();
+          const localTime = formatLocalDateTime(r.tested_at).toLowerCase();
           const gInfo = formatGrade(r.grade);
           const gradeMatches = gInfo.letter.toLowerCase().includes(q) || gInfo.name.toLowerCase().includes(q);
           const defects = (r.defect_summary || '').toLowerCase();
 
-          return mod.includes(q) || tester.includes(q) || time.includes(q) || gradeMatches || defects.includes(q);
+          return mod.includes(q) || tester.includes(q) || time.includes(q) || localTime.includes(q) || gradeMatches || defects.includes(q);
         }
 
         return true;
@@ -1311,6 +1498,11 @@
       dom.metaShowingCount.textContent = state.filteredRecords.length;
 
       let filterDesc = [];
+      if (state.startDate || state.endDate) {
+        const sTxt = state.startDate ? `${state.startDate} ${state.startHour}:00` : 'Start';
+        const eTxt = state.endDate ? `${state.endDate} ${state.endHour === '23:59' ? '23:59' : state.endHour + ':00'}` : 'Now';
+        filterDesc.push(`${sTxt} → ${eTxt}`);
+      }
       if (state.activeGradeFilter !== 'ALL') filterDesc.push(`Grade [${state.activeGradeFilter}]`);
       if (state.searchQuery) filterDesc.push(`"${state.searchQuery}"`);
       dom.metaFilterDesc.textContent = filterDesc.length ? `(Filtered by ${filterDesc.join(', ')})` : '';
@@ -1522,12 +1714,56 @@
       // Grade Filter Buttons
       dom.filterBtns.forEach(btn => {
         btn.addEventListener('click', () => {
-          dom.filterBtns.forEach(b => b.classList.remove('active'));
-          btn.classList.add('active');
-          state.activeGradeFilter = btn.dataset.grade;
-          applyFilters();
+          setActiveGradeFilter(btn.dataset.grade);
         });
       });
+
+      // Clickable KPI Cards (filter by that grade, clicking active grade toggles back to ALL)
+      dom.kpiCards.forEach(card => {
+        const handleSelect = () => {
+          const cardGrade = (card.dataset.grade || 'ALL').toUpperCase();
+          if (cardGrade !== 'ALL' && state.activeGradeFilter === cardGrade) {
+            setActiveGradeFilter('ALL');
+          } else {
+            setActiveGradeFilter(cardGrade);
+          }
+        };
+        card.addEventListener('click', handleSelect);
+        card.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            handleSelect();
+          }
+        });
+      });
+
+      // 24-Hour Time Range Controls
+      const handleTimeRangeChange = () => {
+        state.startDate = dom.startDateInput ? dom.startDateInput.value : '';
+        state.startHour = dom.startHourSelect ? dom.startHourSelect.value : '00';
+        state.endDate = dom.endDateInput ? dom.endDateInput.value : '';
+        state.endHour = dom.endHourSelect ? dom.endHourSelect.value : '23:59';
+        applyFilters();
+      };
+      if (dom.startDateInput) dom.startDateInput.addEventListener('change', handleTimeRangeChange);
+      if (dom.startHourSelect) dom.startHourSelect.addEventListener('change', handleTimeRangeChange);
+      if (dom.endDateInput) dom.endDateInput.addEventListener('change', handleTimeRangeChange);
+      if (dom.endHourSelect) dom.endHourSelect.addEventListener('change', handleTimeRangeChange);
+
+      if (dom.btnClearTimeRange) {
+        dom.btnClearTimeRange.addEventListener('click', () => {
+          state.startDate = '';
+          state.startHour = '00';
+          state.endDate = '';
+          state.endHour = '23:59';
+          if (dom.startDateInput) dom.startDateInput.value = '';
+          if (dom.startHourSelect) dom.startHourSelect.value = '00';
+          if (dom.endDateInput) dom.endDateInput.value = '';
+          if (dom.endHourSelect) dom.endHourSelect.value = '23:59';
+          applyFilters();
+          showToast('Cleared time range filter (showing full history)', 'info');
+        });
+      }
 
       // Auto Refresh Toggle
       dom.toggleAutoRefresh.addEventListener('change', (e) => {
@@ -1635,6 +1871,7 @@
         const telBtn = document.getElementById('btn-open-telemetry');
         if (telBtn) telBtn.href = '/telemetry.html';
       }
+      populateHourSelectors();
       setupEventListeners();
       fetchGradingRecords(true);
       startAutoRefresh();
