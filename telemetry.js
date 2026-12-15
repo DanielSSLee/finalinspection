@@ -16,6 +16,7 @@
   const state = {
     stationMode: 'fvi',
     moduleId: '',
+    activeChannel: '',
     loadedElModuleId: '',
     sunsimData: null,
     hipotData: null,
@@ -1087,8 +1088,18 @@
           try {
             const data = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
             if (!data) return;
+            // Never let SSE INIT overwrite an active/history module on Monitor 2
+            if (String(data.type || '').toUpperCase() === 'INIT') return;
             if (isConveyorArrival && state.stationMode === 'postlam') return;
             if (!matchesStationScope(data.station)) return;
+            const evtChannel = String(data.channel || (data.current_panel && data.current_panel.channel) || '').trim().toUpperCase();
+            if (!isConveyorArrival && evtChannel) {
+              state.activeChannel = evtChannel;
+            }
+            // Do not let raw conveyor MQTT arrivals override a module explicitly opened from History / URL / Manual on Screen 1
+            if (isConveyorArrival && ['HISTORY', 'URL', 'MANUAL', 'SCANNER'].includes(state.activeChannel)) {
+              return;
+            }
             const rawId = data.module_id || data.panel_id || (data.current_panel && data.current_panel.panel_id);
             const cleanId = String(rawId || '').trim().toUpperCase();
             if (cleanId.length === 16 && cleanId.startsWith('USM')) {

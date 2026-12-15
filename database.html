@@ -165,16 +165,16 @@
       background-color: var(--color-primary-hover);
     }
 
-    /* Main Container */
+    /* Main Container (Full Width so Grader Names & All Columns Fit Comfortably) */
     .main-content {
       flex: 1;
-      padding: 20px 24px;
-      max-width: 1600px;
+      padding: 16px 20px;
+      max-width: none;
       width: 100%;
       margin: 0 auto;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
     }
 
     /* KPI Summary Ribbon */
@@ -433,6 +433,54 @@
     .time-hour-select {
       min-width: 88px;
       cursor: pointer;
+    }
+
+    .power-input {
+      width: 86px;
+    }
+
+    th.sortable-th {
+      cursor: pointer;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+
+    th.sortable-th:hover {
+      color: #ffffff;
+      background-color: var(--bg-card-hover);
+    }
+
+    th.sortable-th.sort-active {
+      color: var(--color-accent);
+    }
+
+    .sort-arrow {
+      display: inline-block;
+      margin-left: 5px;
+      font-size: 0.72rem;
+      opacity: 0.45;
+    }
+
+    th.sortable-th.sort-active .sort-arrow {
+      opacity: 1;
+      color: var(--color-accent);
+    }
+
+    .power-cell {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.82rem;
+      color: #38bdf8;
+    }
+
+    .power-cell.no-power {
+      color: var(--text-dim);
+      font-weight: 500;
+    }
+
+    .defects-cell {
+      white-space: normal;
+      min-width: 170px;
+      max-width: 340px;
     }
 
     .time-range-hint {
@@ -755,14 +803,14 @@
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.05em;
-      padding: 10px 16px;
+      padding: 10px 12px;
       border-bottom: 1px solid var(--border-subtle);
       white-space: nowrap;
       user-select: none;
     }
 
     td {
-      padding: 12px 16px;
+      padding: 11px 12px;
       border-bottom: 1px solid rgba(30, 41, 59, 0.6);
       font-size: 0.85rem;
       vertical-align: middle;
@@ -918,8 +966,10 @@
       display: flex;
       align-items: center;
       gap: 6px;
-      color: var(--text-muted);
-      font-size: 0.82rem;
+      color: var(--text-main);
+      font-size: 0.84rem;
+      min-width: 155px;
+      white-space: nowrap;
     }
 
     .tester-icon {
@@ -1312,6 +1362,16 @@
           <span>Clear Time Range</span>
         </button>
 
+        <div class="time-range-group" style="margin-left: 6px;">
+          <label class="time-range-label" for="filter-power-min">Power (W):</label>
+          <input type="number" step="0.1" id="filter-power-min" class="time-input power-input" placeholder="Min W" aria-label="Minimum Power (W)">
+          <span class="time-range-label">&ndash;</span>
+          <input type="number" step="0.1" id="filter-power-max" class="time-input power-input" placeholder="Max W" aria-label="Maximum Power (W)">
+          <button type="button" class="nav-btn" id="btn-clear-power" title="Clear Power Filter">
+            <span>Clear Power</span>
+          </button>
+        </div>
+
         <span class="time-range-hint" id="time-range-status">24-hour local time • Leave empty for full history</span>
       </div>
 
@@ -1338,11 +1398,12 @@
           <thead>
             <tr>
               <th class="td-seq">#</th>
-              <th>Module Serial Number</th>
-              <th>Scanned Timestamp (Desc)</th>
-              <th>Assigned Grade</th>
-              <th>Defects Tagged</th>
-              <th>Inspector / Operator</th>
+              <th class="sortable-th" data-sort="module_id" title="Sort by Serial Number (newest/descending first)">Module Serial Number<span class="sort-arrow">&#8645;</span></th>
+              <th class="sortable-th sort-active" data-sort="tested_at" title="Sort by Date/Time (newest first)">Scanned Timestamp<span class="sort-arrow">&#9660;</span></th>
+              <th class="sortable-th" data-sort="pmpp" title="Sort by Power Pmpp (W)">Power (W)<span class="sort-arrow">&#8645;</span></th>
+              <th class="sortable-th" data-sort="grade" title="Sort by Grade">Assigned Grade<span class="sort-arrow">&#8645;</span></th>
+              <th class="sortable-th" data-sort="defect_count" title="Sort by Defect Count">Defects Tagged<span class="sort-arrow">&#8645;</span></th>
+              <th class="sortable-th" data-sort="tester_name" title="Sort by Inspector / Operator">Inspector / Operator<span class="sort-arrow">&#8645;</span></th>
               <th style="text-align: right;">Action</th>
             </tr>
           </thead>
@@ -1413,6 +1474,10 @@
       startHour: '00',
       endDate: '',
       endHour: '23:59',
+      powerMin: '',
+      powerMax: '',
+      sortField: 'tested_at',
+      sortDir: 'desc',
       autoRefreshInterval: null,
       autoRefreshEnabled: true,
       lastSyncTime: null
@@ -1440,6 +1505,10 @@
       endDateInput: document.getElementById('filter-end-date'),
       endHourSelect: document.getElementById('filter-end-hour'),
       btnClearTimeRange: document.getElementById('btn-clear-time-range'),
+      powerMinInput: document.getElementById('filter-power-min'),
+      powerMaxInput: document.getElementById('filter-power-max'),
+      btnClearPower: document.getElementById('btn-clear-power'),
+      sortableHeaders: document.querySelectorAll('th.sortable-th'),
       timeRangeStatus: document.getElementById('time-range-status'),
       toggleAutoRefresh: document.getElementById('toggle-auto-refresh'),
       btnManualRefresh: document.getElementById('btn-manual-refresh'),
@@ -1835,15 +1904,25 @@
         state.timeScopedRecords = state.records;
       }
 
-      // Step 1b: Apply active defect filters (records matching ANY selected defect)
-      const defectScopedRecords = state.selectedDefects.size > 0
-        ? state.timeScopedRecords.filter(r => {
-            const recDefects = extractRecordDefectNames(r);
-            return recDefects.some(d => state.selectedDefects.has(d));
-          })
-        : state.timeScopedRecords;
+      // Step 1b: Apply active defect & power filters
+      const minW = state.powerMin !== '' && !isNaN(parseFloat(state.powerMin)) ? parseFloat(state.powerMin) : null;
+      const maxW = state.powerMax !== '' && !isNaN(parseFloat(state.powerMax)) ? parseFloat(state.powerMax) : null;
 
-      // Update KPI cards for the active time range (+ defect filter if active)
+      const defectScopedRecords = state.timeScopedRecords.filter(r => {
+        if (state.selectedDefects.size > 0) {
+          const recDefects = extractRecordDefectNames(r);
+          if (!recDefects.some(d => state.selectedDefects.has(d))) return false;
+        }
+        if (minW !== null || maxW !== null) {
+          const pVal = r.pmpp !== null && r.pmpp !== undefined && r.pmpp !== '' ? Number(r.pmpp) : null;
+          if (pVal === null || isNaN(pVal)) return false;
+          if (minW !== null && pVal < minW) return false;
+          if (maxW !== null && pVal > maxW) return false;
+        }
+        return true;
+      });
+
+      // Update KPI cards for the active time range (+ defect/power filters if active)
       updateSummaryKpis(null, defectScopedRecords);
       renderDefectFilterUI();
 
@@ -1859,7 +1938,7 @@
         }
       }
 
-      // Step 2: Apply Grade & Search filters on top of time + defect scoped records
+      // Step 2: Apply Grade & Search filters on top of time + defect + power scoped records
       state.filteredRecords = defectScopedRecords.filter(r => {
         // 1. Grade filter
         if (grade !== 'ALL') {
@@ -1878,14 +1957,56 @@
           const gInfo = formatGrade(r.grade);
           const gradeMatches = gInfo.letter.toLowerCase().includes(q) || gInfo.name.toLowerCase().includes(q);
           const defects = (r.defect_summary || '').toLowerCase();
+          const pwr = r.pmpp !== null && r.pmpp !== undefined ? String(r.pmpp) : '';
 
-          return mod.includes(q) || tester.includes(q) || time.includes(q) || localTime.includes(q) || gradeMatches || defects.includes(q);
+          return mod.includes(q) || tester.includes(q) || time.includes(q) || localTime.includes(q) || gradeMatches || defects.includes(q) || pwr.includes(q);
         }
 
         return true;
       });
 
+      // Step 3: Sort filtered records (always tie-break by newest timestamp / record_id desc)
+      const dirMult = state.sortDir === 'asc' ? 1 : -1;
+      const sf = state.sortField;
+      state.filteredRecords.sort((a, b) => {
+        const tsA = (parseUtcDate(a.tested_at)?.getTime() || 0);
+        const tsB = (parseUtcDate(b.tested_at)?.getTime() || 0);
+        const tieBreak = (tsB - tsA) || ((b.record_id || 0) - (a.record_id || 0));
+
+        let cmp = 0;
+        if (sf === 'tested_at') {
+          cmp = (tsA - tsB) || ((a.record_id || 0) - (b.record_id || 0));
+          return cmp * dirMult;
+        } else if (sf === 'module_id') {
+          cmp = String(a.module_id || '').localeCompare(String(b.module_id || ''));
+        } else if (sf === 'pmpp') {
+          const pA = (a.pmpp !== null && a.pmpp !== undefined && !isNaN(Number(a.pmpp))) ? Number(a.pmpp) : -Infinity;
+          const pB = (b.pmpp !== null && b.pmpp !== undefined && !isNaN(Number(b.pmpp))) ? Number(b.pmpp) : -Infinity;
+          cmp = pA - pB;
+        } else if (sf === 'grade') {
+          cmp = formatGrade(a.grade).code.localeCompare(formatGrade(b.grade).code);
+        } else if (sf === 'defect_count') {
+          cmp = (parseInt(a.defect_count, 10) || 0) - (parseInt(b.defect_count, 10) || 0);
+        } else if (sf === 'tester_name') {
+          cmp = String(a.tester_name || '').toLowerCase().localeCompare(String(b.tester_name || '').toLowerCase());
+        }
+        return cmp !== 0 ? (cmp * dirMult) : tieBreak;
+      });
+
+      updateSortHeaderUI();
       renderTable();
+    }
+
+    function updateSortHeaderUI() {
+      dom.sortableHeaders.forEach(th => {
+        const field = th.dataset.sort;
+        const isActive = field === state.sortField;
+        th.classList.toggle('sort-active', isActive);
+        const arrow = th.querySelector('.sort-arrow');
+        if (arrow) {
+          arrow.innerHTML = isActive ? (state.sortDir === 'desc' ? '&#9660;' : '&#9650;') : '&#8645;';
+        }
+      });
     }
 
     /**
@@ -1903,6 +2024,9 @@
       }
       if (state.activeGradeFilter !== 'ALL') filterDesc.push(`Grade [${state.activeGradeFilter}]`);
       if (state.selectedDefects.size > 0) filterDesc.push(`Defects [${Array.from(state.selectedDefects).join(', ')}]`);
+      if (state.powerMin !== '' || state.powerMax !== '') {
+        filterDesc.push(`Power [${state.powerMin || '0'}–${state.powerMax || '∞'} W]`);
+      }
       if (state.searchQuery) filterDesc.push(`"${state.searchQuery}"`);
       dom.metaFilterDesc.textContent = filterDesc.length ? `(Filtered by ${filterDesc.join(', ')})` : '';
 
@@ -1922,6 +2046,8 @@
 
         const consolePath = state.stationMode === 'postlam' ? '/postlam' : '/index.html';
         const defectSummaryText = (item.defect_summary || '').trim();
+        const hasPower = item.pmpp !== null && item.pmpp !== undefined && !isNaN(Number(item.pmpp));
+        const powerText = hasPower ? `${Number(item.pmpp).toFixed(1)} W` : '--';
 
         tr.innerHTML = `
           <td class="td-seq">${index + 1}</td>
@@ -1941,13 +2067,16 @@
             </div>
           </td>
           <td>
+            <span class="power-cell${hasPower ? '' : ' no-power'}">${powerText}</span>
+          </td>
+          <td>
             <span class="grade-pill ${gradeInfo.class}">
               <span>${gradeInfo.letter}</span>
               <span>${gradeInfo.name}</span>
               <span class="grade-db-code">Code ${gradeInfo.code}</span>
             </span>
           </td>
-          <td>
+          <td class="defects-cell">
             ${defectCount === 0 ? `
               <span class="defect-badge clean">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="12" height="12">
@@ -2049,13 +2178,15 @@
         return;
       }
 
-      const headers = ['Record_ID', 'Module_Serial', 'Tested_At', 'Grade', 'Grade_Code', 'Grade_Name', 'Defect_Count', 'Defect_Summary', 'Tester_Name'];
+      const headers = ['Record_ID', 'Module_Serial', 'Tested_At', 'Power_W', 'Grade', 'Grade_Code', 'Grade_Name', 'Defect_Count', 'Defect_Summary', 'Tester_Name'];
       const rows = state.filteredRecords.map((r, i) => {
         const gInfo = formatGrade(r.grade);
+        const pVal = (r.pmpp !== null && r.pmpp !== undefined && !isNaN(Number(r.pmpp))) ? Number(r.pmpp).toFixed(2) : '';
         return [
           r.record_id || (i + 1),
           `"${r.module_id || ''}"`,
           `"${r.tested_at || ''}"`,
+          pVal,
           `"${gInfo.letter}"`,
           `"${gInfo.code}"`,
           `"${gInfo.name}"`,
@@ -2195,6 +2326,39 @@
           showToast('Cleared time range filter (showing full history)', 'info');
         });
       }
+
+      // Power (W) Min / Max Filter Controls
+      const handlePowerChange = () => {
+        state.powerMin = dom.powerMinInput ? dom.powerMinInput.value.trim() : '';
+        state.powerMax = dom.powerMaxInput ? dom.powerMaxInput.value.trim() : '';
+        applyFilters();
+      };
+      if (dom.powerMinInput) dom.powerMinInput.addEventListener('input', handlePowerChange);
+      if (dom.powerMaxInput) dom.powerMaxInput.addEventListener('input', handlePowerChange);
+      if (dom.btnClearPower) {
+        dom.btnClearPower.addEventListener('click', () => {
+          state.powerMin = '';
+          state.powerMax = '';
+          if (dom.powerMinInput) dom.powerMinInput.value = '';
+          if (dom.powerMaxInput) dom.powerMaxInput.value = '';
+          applyFilters();
+        });
+      }
+
+      // Sortable Column Headers (always defaults to descending / newest first when choosing a new column)
+      dom.sortableHeaders.forEach(th => {
+        th.addEventListener('click', () => {
+          const field = th.dataset.sort;
+          if (!field) return;
+          if (state.sortField === field) {
+            state.sortDir = state.sortDir === 'desc' ? 'asc' : 'desc';
+          } else {
+            state.sortField = field;
+            state.sortDir = 'desc';
+          }
+          applyFilters();
+        });
+      });
 
       // Auto Refresh Toggle
       dom.toggleAutoRefresh.addEventListener('change', (e) => {

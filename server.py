@@ -2167,7 +2167,8 @@ class FVIEdgeHandler(BaseHTTPRequestHandler):
                                 CAST(fi.Grade AS varchar(8)) AS result_code,
                                 fi.Tester_Name AS tester_name,
                                 ISNULL(d.defect_count, 0) AS defect_count,
-                                ISNULL(d.defect_summary, '') AS defect_summary
+                                ISNULL(d.defect_summary, '') AS defect_summary,
+                                iv.Pmpp AS pmpp
                             FROM {mssql_insp_tbl} fi
                             LEFT JOIN (
                                 SELECT
@@ -2178,12 +2179,18 @@ class FVIEdgeHandler(BaseHTTPRequestHandler):
                                 WHERE Module_ID = ?
                                 GROUP BY Module_ID
                             ) d ON d.Module_ID = fi.Module_ID
+                            LEFT JOIN (
+                                SELECT TOP 1 Module_ID, Pmpp
+                                FROM dbo.IV_Flasher
+                                WHERE Module_ID = ?
+                                ORDER BY Record_ID DESC
+                            ) iv ON iv.Module_ID = fi.Module_ID
                             WHERE fi.Module_ID = ?
                             ORDER BY fi.Record_ID DESC
                             """
                             if mssql_eng == "MSSQL_PYMSSQL":
                                 m_sql = m_sql.replace("?", "%s")
-                            mcur.execute(m_sql, (mod_id, mod_id))
+                            mcur.execute(m_sql, (mod_id, mod_id, mod_id))
                             row = mcur.fetchone()
                             if row:
                                 cols = [d[0].lower() for d in mcur.description]
@@ -2202,7 +2209,8 @@ class FVIEdgeHandler(BaseHTTPRequestHandler):
                                 CAST(fi.Grade AS varchar(8)) AS result_code,
                                 fi.Tester_Name AS tester_name,
                                 ISNULL(d.defect_count, 0) AS defect_count,
-                                ISNULL(d.defect_summary, '') AS defect_summary
+                                ISNULL(d.defect_summary, '') AS defect_summary,
+                                iv.Pmpp AS pmpp
                             FROM {mssql_insp_tbl} fi
                             LEFT JOIN (
                                 SELECT
@@ -2212,6 +2220,10 @@ class FVIEdgeHandler(BaseHTTPRequestHandler):
                                 FROM {mssql_defects_tbl}
                                 GROUP BY Module_ID
                             ) d ON d.Module_ID = fi.Module_ID
+                            LEFT JOIN (
+                                SELECT Module_ID, Pmpp, ROW_NUMBER() OVER (PARTITION BY Module_ID ORDER BY Record_ID DESC) AS rn
+                                FROM dbo.IV_Flasher
+                            ) iv ON iv.Module_ID = fi.Module_ID AND iv.rn = 1
                             """
                             params = []
                             where_clauses = []
@@ -2232,7 +2244,15 @@ class FVIEdgeHandler(BaseHTTPRequestHandler):
                                 m_sql = m_sql.replace("?", "%s")
                             mcur.execute(m_sql, tuple(params))
                             cols = [d[0].lower() for d in mcur.description]
-                            rows = [dict(zip(cols, r)) for r in mcur.fetchall()]
+                            rows = []
+                            for r in mcur.fetchall():
+                                item = dict(zip(cols, r))
+                                if item.get("pmpp") is not None:
+                                    try:
+                                        item["pmpp"] = round(float(item["pmpp"]), 2)
+                                    except Exception:
+                                        item["pmpp"] = None
+                                rows.append(item)
 
                             mcur.execute(f"""
                             SELECT

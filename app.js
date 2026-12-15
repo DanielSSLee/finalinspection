@@ -1707,7 +1707,12 @@ function handleIncomingMqttSerial(serial, channel) {
     return;
   }
 
-  // Do not overwrite an in-progress inspection if the inspector has already logged defects or selected a grade
+  // Do not overwrite an active History / URL / Manual inspection or an in-progress inspection with defects/grade
+  const activeChanUpper = String(state.activeChannel || '').toUpperCase();
+  if (state.moduleId && ['HISTORY', 'URL', 'MANUAL', 'SCANNER'].includes(activeChanUpper)) {
+    state.lastSeenChannelSerial['CH88'] = cleanSerial;
+    return;
+  }
   if (state.moduleId && (state.defects.size > 0 || state.grade)) {
     return;
   }
@@ -1962,7 +1967,7 @@ function loadModule(serial, channel = 'MANUAL', loadHistoryDefects = false) {
   const cleanMod = serial.trim().toUpperCase().slice(0, 16);
   state.moduleId = cleanMod;
   state.activeChannel = channel || 'MANUAL';
-  state.isManualScan = (state.activeChannel === 'MANUAL' || state.activeChannel === 'SCANNER');
+  state.isManualScan = ['MANUAL', 'SCANNER', 'HISTORY', 'URL'].includes(String(state.activeChannel).toUpperCase());
   state.isSerialVerified = state.isManualScan;
   state.isSubmittingVerify = false;
   state.isRequestInFlight = false;
