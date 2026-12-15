@@ -442,6 +442,226 @@
       margin-left: auto;
     }
 
+    /* Multi-Select Defect Filter Dropdown */
+    .defect-filter-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .defect-filter-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      font-family: var(--font-mono);
+    }
+
+    .defect-filter-btn:hover,
+    .defect-filter-btn.has-selection {
+      color: #38bdf8;
+      border-color: var(--color-accent);
+      background-color: rgba(56, 189, 248, 0.14);
+    }
+
+    .defect-filter-count {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: #0284c7;
+      color: #ffffff;
+      font-size: 0.7rem;
+      font-weight: 700;
+    }
+
+    .defect-filter-btn.has-selection .defect-filter-count {
+      display: inline-flex;
+    }
+
+    .defect-dropdown-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      width: 310px;
+      max-height: 360px;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-focus);
+      border-radius: var(--radius-md);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+      z-index: 120;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .defect-dropdown-menu.open {
+      display: flex;
+    }
+
+    .defect-dropdown-header {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-card);
+    }
+
+    .defect-dropdown-search {
+      flex: 1;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      color: #ffffff;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      padding: 5px 8px;
+      outline: none;
+    }
+
+    .defect-dropdown-search:focus {
+      border-color: var(--color-accent);
+    }
+
+    .defect-dropdown-clear {
+      background: none;
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
+      border-radius: var(--radius-sm);
+      padding: 4px 8px;
+      font-size: 0.72rem;
+      font-family: var(--font-mono);
+      cursor: pointer;
+    }
+
+    .defect-dropdown-clear:hover {
+      color: #ffffff;
+      border-color: var(--color-accent);
+    }
+
+    .defect-dropdown-list {
+      overflow-y: auto;
+      max-height: 295px;
+      padding: 4px;
+    }
+
+    .defect-dropdown-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 9px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      font-size: 0.78rem;
+      color: var(--text-main);
+      transition: background-color 0.12s ease;
+      user-select: none;
+    }
+
+    .defect-dropdown-item:hover {
+      background: var(--bg-card-hover);
+    }
+
+    .defect-dropdown-item.selected {
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+    }
+
+    .defect-item-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .defect-item-check {
+      width: 15px;
+      height: 15px;
+      border-radius: 3px;
+      border: 1px solid var(--text-dim);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.68rem;
+      font-weight: 800;
+      flex-shrink: 0;
+      color: transparent;
+    }
+
+    .defect-dropdown-item.selected .defect-item-check {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #ffffff;
+    }
+
+    .defect-item-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .defect-item-count {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      flex-shrink: 0;
+    }
+
+    .active-defects-bar {
+      width: 100%;
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border-subtle);
+    }
+
+    .active-defects-bar.visible {
+      display: flex;
+    }
+
+    .active-defect-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(56, 189, 248, 0.15);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      color: #7dd3fc;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      font-weight: 600;
+    }
+
+    .active-defect-pill button {
+      background: none;
+      border: none;
+      color: #7dd3fc;
+      cursor: pointer;
+      font-size: 0.9rem;
+      line-height: 1;
+      padding: 0 2px;
+    }
+
+    .active-defect-pill button:hover {
+      color: #ffffff;
+    }
+
     /* Switch Control */
     .switch-wrap {
       display: inline-flex;
@@ -1029,6 +1249,22 @@
         <button type="button" class="filter-btn grade-b" data-grade="B">Grade B</button>
         <button type="button" class="filter-btn grade-r" data-grade="R">Rework (R)</button>
         <button type="button" class="filter-btn grade-x" data-grade="X">Reject (X)</button>
+
+        <!-- Multi-Select Defect Filter Dropdown -->
+        <div class="defect-filter-wrap" id="defect-filter-wrap">
+          <button type="button" class="defect-filter-btn" id="btn-defect-filter" aria-haspopup="listbox" aria-expanded="false" title="Filter by one or more defect types">
+            <span>Defects</span>
+            <span class="defect-filter-count" id="defect-filter-count">0</span>
+            <span>&#9662;</span>
+          </button>
+          <div class="defect-dropdown-menu" id="defect-dropdown-menu" role="listbox" aria-multiselectable="true">
+            <div class="defect-dropdown-header">
+              <input type="text" id="defect-dropdown-search" class="defect-dropdown-search" placeholder="Search defects..." autocomplete="off">
+              <button type="button" class="defect-dropdown-clear" id="btn-clear-defects">Clear</button>
+            </div>
+            <div class="defect-dropdown-list" id="defect-dropdown-list"></div>
+          </div>
+        </div>
       </div>
 
       <!-- Action Tools (Auto-refresh, manual refresh, CSV export) -->
@@ -1078,6 +1314,9 @@
 
         <span class="time-range-hint" id="time-range-status">24-hour local time • Leave empty for full history</span>
       </div>
+
+      <!-- Active Selected Defect Filter Pills -->
+      <div class="active-defects-bar" id="active-defects-bar" aria-label="Active defect filters"></div>
     </section>
 
     <!-- Table Container -->
@@ -1167,6 +1406,8 @@
       timeScopedRecords: [],
       filteredRecords: [],
       activeGradeFilter: 'ALL',
+      selectedDefects: new Set(),
+      defectSearchQuery: '',
       searchQuery: '',
       startDate: '',
       startHour: '00',
@@ -1186,6 +1427,14 @@
       btnClearSearch: document.getElementById('btn-clear-search'),
       filterBtns: document.querySelectorAll('.filter-btn'),
       kpiCards: document.querySelectorAll('.kpi-card[data-grade]'),
+      defectFilterWrap: document.getElementById('defect-filter-wrap'),
+      btnDefectFilter: document.getElementById('btn-defect-filter'),
+      defectFilterCount: document.getElementById('defect-filter-count'),
+      defectDropdownMenu: document.getElementById('defect-dropdown-menu'),
+      defectDropdownSearch: document.getElementById('defect-dropdown-search'),
+      btnClearDefects: document.getElementById('btn-clear-defects'),
+      defectDropdownList: document.getElementById('defect-dropdown-list'),
+      activeDefectsBar: document.getElementById('active-defects-bar'),
       startDateInput: document.getElementById('filter-start-date'),
       startHourSelect: document.getElementById('filter-start-hour'),
       endDateInput: document.getElementById('filter-end-date'),
@@ -1424,8 +1673,148 @@
       applyFilters();
     }
 
+    // Standard defect catalog names (merged with any defects found in DB records)
+    const CATALOG_DEFECT_NAMES = [
+      'Glass Surface Appearance', 'Glass Scratch', 'Glass Bubbles',
+      'Frame Scratches', 'Frame Dents & Bumps', 'Frame Burrs', 'Frame Seam Gap / Misalign', 'Frame Sealant Defects', 'Ground Mark Defect',
+      'Cell Type Mixing', 'Cell Color Difference', 'Cell Spots', 'Cell Edge & Corner Chip', 'Cell Crack Separation', 'Cell Scratch', 'Water Ripple & Dirt', 'Broken Grid / Finger', 'Grid Line Thickness',
+      'EVA Voids or Bubbles', 'EVA Unmelted Wrinkles', 'EVA Discoloration / Dirt', 'Missing or Incomplete EVA', 'EVA Line Marks, Faults', 'Foreign Material', 'Overflowing White EVA',
+      'Bulging, Delamination', 'Drums / Bubbling', 'Backsheet Scratch', 'Backsheet Fold / Crease', 'Pits, Indentation', 'Backsheet Mark / Stain', 'Backsheet Crystal Point', 'Backsheet Drawing Mark', 'Black Spots',
+      'J-Box Body Flaw', 'J-Box Installation Tilt', 'Wires & Connectors Fault', 'Connection Inside J-box', 'Potting Flaw / Leak',
+      'Offset Soldering', 'Solder Scar / Splash', 'Busbar Soldering Flaw',
+      'Cell Array Shift', 'Cell Chamfer Direction', 'Overall Displacement', 'Busbar Lap Flaw', 'Module Dimension Out-of-Spec', 'Glazed Previous to Light', 'Missing Grid Print', 'Module Barcode Defect', 'Module Nameplate Defect',
+      'No EL data', 'No Power Output', 'Low Power Deviation', 'High Power Deviation', 'No SunSim Data', 'No Hi-Pot Data'
+    ];
+
+    function extractRecordDefectNames(record) {
+      const raw = String((record && record.defect_summary) || '').trim();
+      if (!raw) return [];
+      const names = new Set();
+      raw.split(';').forEach(part => {
+        let s = part.trim();
+        if (!s) return;
+        const colonIdx = s.indexOf(':');
+        if (colonIdx !== -1 && colonIdx <= 8) {
+          s = s.slice(colonIdx + 1).trim();
+        }
+        if (s) names.add(s);
+      });
+      return Array.from(names);
+    }
+
+    function renderDefectFilterUI() {
+      // Count occurrences of each defect in current time-scoped records
+      const counts = new Map();
+      const allNames = new Set(CATALOG_DEFECT_NAMES);
+      state.records.forEach(r => {
+        extractRecordDefectNames(r).forEach(name => allNames.add(name));
+      });
+      state.timeScopedRecords.forEach(r => {
+        extractRecordDefectNames(r).forEach(name => {
+          counts.set(name, (counts.get(name) || 0) + 1);
+        });
+      });
+
+      // Update dropdown button badge
+      const selCount = state.selectedDefects.size;
+      if (dom.btnDefectFilter) {
+        dom.btnDefectFilter.classList.toggle('has-selection', selCount > 0);
+      }
+      if (dom.defectFilterCount) {
+        dom.defectFilterCount.textContent = selCount;
+      }
+
+      // Render dropdown items (selected first, then by count desc, then alphabetical)
+      if (dom.defectDropdownList) {
+        const q = (state.defectSearchQuery || '').trim().toLowerCase();
+        const sorted = Array.from(allNames)
+          .filter(name => !q || name.toLowerCase().includes(q))
+          .sort((a, b) => {
+            const aSel = state.selectedDefects.has(a) ? 1 : 0;
+            const bSel = state.selectedDefects.has(b) ? 1 : 0;
+            if (aSel !== bSel) return bSel - aSel;
+            const cDiff = (counts.get(b) || 0) - (counts.get(a) || 0);
+            if (cDiff !== 0) return cDiff;
+            return a.localeCompare(b);
+          });
+
+        dom.defectDropdownList.innerHTML = '';
+        if (sorted.length === 0) {
+          dom.defectDropdownList.innerHTML = '<div style="padding: 12px; text-align: center; color: var(--text-dim); font-size: 0.75rem;">No matching defects</div>';
+        } else {
+          const frag = document.createDocumentFragment();
+          sorted.forEach(name => {
+            const isSel = state.selectedDefects.has(name);
+            const cnt = counts.get(name) || 0;
+            const item = document.createElement('div');
+            item.className = `defect-dropdown-item${isSel ? ' selected' : ''}`;
+            item.dataset.defect = name;
+            item.setAttribute('role', 'option');
+            item.setAttribute('aria-selected', isSel ? 'true' : 'false');
+            item.innerHTML = `
+              <span class="defect-item-left">
+                <span class="defect-item-check">${isSel ? '✓' : ''}</span>
+                <span class="defect-item-name" title="${name}">${name}</span>
+              </span>
+              <span class="defect-item-count">${cnt}</span>
+            `;
+            item.addEventListener('click', (e) => {
+              e.stopPropagation();
+              toggleDefectFilter(name);
+            });
+            frag.appendChild(item);
+          });
+          dom.defectDropdownList.appendChild(frag);
+        }
+      }
+
+      // Render active selected defect pills below toolbar
+      if (dom.activeDefectsBar) {
+        dom.activeDefectsBar.innerHTML = '';
+        if (selCount === 0) {
+          dom.activeDefectsBar.classList.remove('visible');
+        } else {
+          dom.activeDefectsBar.classList.add('visible');
+          const lbl = document.createElement('span');
+          lbl.className = 'time-range-label';
+          lbl.textContent = 'Filtering Defects:';
+          dom.activeDefectsBar.appendChild(lbl);
+
+          Array.from(state.selectedDefects).forEach(name => {
+            const pill = document.createElement('span');
+            pill.className = 'active-defect-pill';
+            pill.innerHTML = `<span>${name}</span><button type="button" title="Remove ${name} filter">&times;</button>`;
+            pill.querySelector('button').addEventListener('click', () => toggleDefectFilter(name));
+            dom.activeDefectsBar.appendChild(pill);
+          });
+
+          const clearBtn = document.createElement('button');
+          clearBtn.type = 'button';
+          clearBtn.className = 'defect-dropdown-clear';
+          clearBtn.textContent = 'Clear All';
+          clearBtn.addEventListener('click', clearDefectFilters);
+          dom.activeDefectsBar.appendChild(clearBtn);
+        }
+      }
+    }
+
+    function toggleDefectFilter(defectName) {
+      if (state.selectedDefects.has(defectName)) {
+        state.selectedDefects.delete(defectName);
+      } else {
+        state.selectedDefects.add(defectName);
+      }
+      applyFilters();
+    }
+
+    function clearDefectFilters() {
+      if (state.selectedDefects.size === 0) return;
+      state.selectedDefects.clear();
+      applyFilters();
+    }
+
     /**
-     * Apply active time range, grade, and search filters
+     * Apply active time range, defect, grade, and search filters
      */
     function applyFilters() {
       const q = state.searchQuery.toLowerCase().trim();
@@ -1433,7 +1822,7 @@
       const startDt = buildLocalBoundaryDate(state.startDate, state.startHour, false);
       const endDt = buildLocalBoundaryDate(state.endDate, state.endHour, true);
 
-      // Step 1: Time range scope (determines KPI card totals & percentages)
+      // Step 1: Time range scope
       if (startDt || endDt) {
         state.timeScopedRecords = state.records.filter(r => {
           const recDt = parseUtcDate(r.tested_at);
@@ -1446,8 +1835,17 @@
         state.timeScopedRecords = state.records;
       }
 
-      // Update KPI cards strictly for the active time range (or full history if no time range)
-      updateSummaryKpis(null, state.timeScopedRecords);
+      // Step 1b: Apply active defect filters (records matching ANY selected defect)
+      const defectScopedRecords = state.selectedDefects.size > 0
+        ? state.timeScopedRecords.filter(r => {
+            const recDefects = extractRecordDefectNames(r);
+            return recDefects.some(d => state.selectedDefects.has(d));
+          })
+        : state.timeScopedRecords;
+
+      // Update KPI cards for the active time range (+ defect filter if active)
+      updateSummaryKpis(null, defectScopedRecords);
+      renderDefectFilterUI();
 
       if (dom.timeRangeStatus) {
         if (startDt || endDt) {
@@ -1461,8 +1859,8 @@
         }
       }
 
-      // Step 2: Apply Grade & Search filters on top of time-scoped records
-      state.filteredRecords = state.timeScopedRecords.filter(r => {
+      // Step 2: Apply Grade & Search filters on top of time + defect scoped records
+      state.filteredRecords = defectScopedRecords.filter(r => {
         // 1. Grade filter
         if (grade !== 'ALL') {
           const gInfo = formatGrade(r.grade);
@@ -1504,6 +1902,7 @@
         filterDesc.push(`${sTxt} → ${eTxt}`);
       }
       if (state.activeGradeFilter !== 'ALL') filterDesc.push(`Grade [${state.activeGradeFilter}]`);
+      if (state.selectedDefects.size > 0) filterDesc.push(`Defects [${Array.from(state.selectedDefects).join(', ')}]`);
       if (state.searchQuery) filterDesc.push(`"${state.searchQuery}"`);
       dom.metaFilterDesc.textContent = filterDesc.length ? `(Filtered by ${filterDesc.join(', ')})` : '';
 
@@ -1718,6 +2117,38 @@
         });
       });
 
+      // Multi-Select Defect Filter Dropdown
+      if (dom.btnDefectFilter && dom.defectDropdownMenu) {
+        dom.btnDefectFilter.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const isOpen = dom.defectDropdownMenu.classList.toggle('open');
+          dom.btnDefectFilter.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+          if (isOpen && dom.defectDropdownSearch) {
+            dom.defectDropdownSearch.focus();
+          }
+        });
+      }
+      if (dom.defectDropdownSearch) {
+        dom.defectDropdownSearch.addEventListener('input', (e) => {
+          state.defectSearchQuery = e.target.value;
+          renderDefectFilterUI();
+        });
+      }
+      if (dom.btnClearDefects) {
+        dom.btnClearDefects.addEventListener('click', (e) => {
+          e.stopPropagation();
+          clearDefectFilters();
+        });
+      }
+      document.addEventListener('click', (e) => {
+        if (dom.defectDropdownMenu && dom.defectDropdownMenu.classList.contains('open')) {
+          if (dom.defectFilterWrap && !dom.defectFilterWrap.contains(e.target)) {
+            dom.defectDropdownMenu.classList.remove('open');
+            if (dom.btnDefectFilter) dom.btnDefectFilter.setAttribute('aria-expanded', 'false');
+          }
+        }
+      });
+
       // Clickable KPI Cards (filter by that grade, clicking active grade toggles back to ALL)
       dom.kpiCards.forEach(card => {
         const handleSelect = () => {
@@ -1827,7 +2258,10 @@
           e.preventDefault();
           fetchGradingRecords(false);
         } else if (e.key === 'Escape') {
-          if (dom.defectModal.classList.contains('open')) {
+          if (dom.defectDropdownMenu && dom.defectDropdownMenu.classList.contains('open')) {
+            dom.defectDropdownMenu.classList.remove('open');
+            if (dom.btnDefectFilter) dom.btnDefectFilter.setAttribute('aria-expanded', 'false');
+          } else if (dom.defectModal.classList.contains('open')) {
             dom.defectModal.classList.remove('open');
           } else if (dom.searchInput.value) {
             dom.searchInput.value = '';
