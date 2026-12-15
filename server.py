@@ -627,6 +627,11 @@ def get_mssql_connection(station="fvi"):
     elif (now - _last_mssql_attempt) < _mssql_cooldown_sec:
         return None, None
 
+    server_raw = str(cfg.get("server") or "").strip()
+    is_named_instance = "\\" in server_raw
+    port_val = cfg.get("port")
+    pyodbc_server = server_raw if (is_named_instance or not port_val) else f"{server_raw},{port_val}"
+
     # 1. Try pyodbc (ODBC Driver 17 or 18)
     try:
         import pyodbc
@@ -638,7 +643,7 @@ def get_mssql_connection(station="fvi"):
             try:
                 conn_str = (
                     f"DRIVER={{{driver}}};"
-                    f"SERVER={cfg['server']},{cfg.get('port', 1433)};"
+                    f"SERVER={pyodbc_server};"
                     f"DATABASE={cfg['database']};"
                     f"UID={db_user};"
                     f"PWD={db_password};"
@@ -660,14 +665,16 @@ def get_mssql_connection(station="fvi"):
     # 2. Try pymssql (pure Python / TDS protocol)
     try:
         import pymssql
-        conn = pymssql.connect(
-            server=cfg["server"],
-            port=int(cfg.get("port", 1433)),
-            user=db_user,
-            password=db_password,
-            database=cfg["database"],
-            timeout=cfg.get("timeout", 3)
-        )
+        pymssql_kwargs = {
+            "server": server_raw,
+            "user": db_user,
+            "password": db_password,
+            "database": cfg["database"],
+            "timeout": cfg.get("timeout", 3),
+        }
+        if (not is_named_instance) and port_val:
+            pymssql_kwargs["port"] = int(port_val)
+        conn = pymssql.connect(**pymssql_kwargs)
         _last_mssql_attempt = 0
         return conn, "MSSQL_PYMSSQL"
     except Exception as e:
@@ -693,8 +700,10 @@ def get_mssql_read_connection():
 
     read_user = cfg.get("read_user") or _env_str("MSSQL_READ_USER", "usm")
     read_password = cfg.get("read_password") or _env_str("MSSQL_READ_PASSWORD", "usm2026")
-    server = cfg.get("server", "100.100.100.50")
-    port = int(cfg.get("port", 1433))
+    server = str(cfg.get("server", "100.100.100.50") or "").strip()
+    is_named_instance = "\\" in server
+    port = cfg.get("port")
+    pyodbc_server = server if (is_named_instance or not port) else f"{server},{int(port)}"
     database = cfg.get("database", "PL2")
     timeout = int(cfg.get("timeout", 3))
 
@@ -709,7 +718,7 @@ def get_mssql_read_connection():
             try:
                 conn_str = (
                     f"DRIVER={{{driver}}};"
-                    f"SERVER={server},{port};"
+                    f"SERVER={pyodbc_server};"
                     f"DATABASE={database};"
                     f"UID={read_user};"
                     f"PWD={read_password};"
@@ -731,14 +740,16 @@ def get_mssql_read_connection():
     # 2. Try pymssql
     try:
         import pymssql
-        conn = pymssql.connect(
-            server=server,
-            port=port,
-            user=read_user,
-            password=read_password,
-            database=database,
-            timeout=timeout
-        )
+        pymssql_kwargs = {
+            "server": server,
+            "user": read_user,
+            "password": read_password,
+            "database": database,
+            "timeout": timeout,
+        }
+        if (not is_named_instance) and port:
+            pymssql_kwargs["port"] = int(port)
+        conn = pymssql.connect(**pymssql_kwargs)
         _last_mssql_read_attempt = 0
         return conn, "MSSQL_PYMSSQL"
     except Exception:
