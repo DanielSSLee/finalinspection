@@ -33,14 +33,28 @@
       state.stationMode = 'postlam';
       return state.stationMode;
     }
+    if (locked === 'fvi2' || locked === 'fvi-2' || locked === 'fvi_2' || locked === 'ch89') {
+      state.stationMode = 'fvi2';
+      return state.stationMode;
+    }
     const pathLower = ((window.location && window.location.pathname) || '').toLowerCase();
     if (pathLower === '/postlam' || pathLower.startsWith('/postlam/')) {
       state.stationMode = 'postlam';
       return state.stationMode;
     }
+    if (pathLower === '/fvi2' || pathLower.startsWith('/fvi2/')) {
+      state.stationMode = 'fvi2';
+      return state.stationMode;
+    }
     const urlParams = new URLSearchParams(window.location.search);
     const qStation = String(urlParams.get('station') || urlParams.get('mode') || '').trim().toLowerCase();
-    state.stationMode = (qStation === 'postlam' || qStation === 'post_lam' || qStation === 'pl') ? 'postlam' : 'fvi';
+    if (qStation === 'postlam' || qStation === 'post_lam' || qStation === 'pl') {
+      state.stationMode = 'postlam';
+    } else if (qStation === 'fvi2' || qStation === 'fvi-2' || qStation === 'fvi_2' || qStation === 'ch89') {
+      state.stationMode = 'fvi2';
+    } else {
+      state.stationMode = 'fvi';
+    }
     return state.stationMode;
   }
 
@@ -56,11 +70,29 @@
       if (brandBadge) {
         brandBadge.textContent = 'POST-LAM M2';
       }
+    } else if (state.stationMode === 'fvi2') {
+      document.body.classList.add('station-fvi2');
+      document.title = 'FVI Station 02 (CH89) — Monitor 2: EL Imagery, SunSim & Hi-Pot';
+      const brandTitle = document.querySelector('.brand-title');
+      if (brandTitle) {
+        brandTitle.textContent = 'FVI 2 (CH89) MONITOR 2 \u2014 EL IMAGERY, SUNSIM PMAX & HI-POT';
+      }
+      const brandBadge = document.querySelector('.brand-badge');
+      if (brandBadge) {
+        brandBadge.textContent = 'FVI 2 · CH89';
+      }
+    } else {
+      const brandBadge = document.querySelector('.brand-badge');
+      if (brandBadge) {
+        brandBadge.textContent = 'FVI 1 · CH88';
+      }
     }
   }
 
   function getActiveStorageKey() {
-    return state.stationMode === 'postlam' ? 'fvi_active_module_id_postlam' : 'fvi_active_module_id';
+    if (state.stationMode === 'postlam') return 'fvi_active_module_id_postlam';
+    if (state.stationMode === 'fvi2') return 'fvi_active_module_id_fvi2';
+    return 'fvi_active_module_id';
   }
 
   function getStationQuery() {

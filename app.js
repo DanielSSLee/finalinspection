@@ -258,7 +258,8 @@ const dom = {
   cellsGridBack: document.getElementById('cells-grid-back'),
   pinsBack: document.getElementById('pins-back'),
 
-  // Grading History
+  // Grading History & Monitor 2
+  btnOpenSecondary: document.getElementById('btn-open-secondary'),
   btnViewDatabase: document.getElementById('btn-view-database'),
   btnOpenFullHistory: document.getElementById('btn-open-full-history'),
   gradingHistoryBadge: document.getElementById('grading-history-badge'),
@@ -367,33 +368,63 @@ function detectStationMode() {
     state.stationMode = 'postlam';
     return state.stationMode;
   }
+  if (locked === 'fvi2' || locked === 'fvi-2' || locked === 'fvi_2' || locked === 'ch89') {
+    state.stationMode = 'fvi2';
+    return state.stationMode;
+  }
   const pathLower = (typeof window !== 'undefined' && window.location && window.location.pathname || '').toLowerCase();
   if (pathLower === '/postlam' || pathLower.startsWith('/postlam/')) {
     state.stationMode = 'postlam';
+    return state.stationMode;
+  }
+  if (pathLower === '/fvi2' || pathLower.startsWith('/fvi2/')) {
+    state.stationMode = 'fvi2';
     return state.stationMode;
   }
   const urlParams = new URLSearchParams(window.location.search);
   const qStation = String(urlParams.get('station') || urlParams.get('mode') || '').trim().toLowerCase();
   if (qStation === 'postlam' || qStation === 'post_lam' || qStation === 'pl') {
     state.stationMode = 'postlam';
+  } else if (qStation === 'fvi2' || qStation === 'fvi-2' || qStation === 'fvi_2' || qStation === 'ch89') {
+    state.stationMode = 'fvi2';
   } else {
     state.stationMode = 'fvi';
   }
   return state.stationMode;
 }
 
+function getStationRoutePrefix() {
+  if (state.stationMode === 'postlam') return '/postlam';
+  if (state.stationMode === 'fvi2') return '/fvi2';
+  return '/fvi1';
+}
+
 function applyStationModeUI() {
   const isPostLam = state.stationMode === 'postlam';
+  const isFvi2 = state.stationMode === 'fvi2';
+  const prefix = getStationRoutePrefix();
   document.body.classList.toggle('station-postlam', isPostLam);
+  document.body.classList.toggle('station-fvi2', isFvi2);
   if (dom.appManifestLink) {
     dom.appManifestLink.href = isPostLam ? '/postlam/manifest.json' : '/manifest.json';
   }
-  const dbHref = isPostLam ? '/postlam/database.html' : '/database.html';
+  const dbHref = `${prefix}/database.html`;
   if (dom.btnViewDatabase) {
     dom.btnViewDatabase.href = dbHref;
   }
   if (dom.btnOpenFullHistory) {
     dom.btnOpenFullHistory.href = dbHref;
+  }
+  if (dom.btnOpenSecondary) {
+    dom.btnOpenSecondary.href = `${prefix}/second`;
+    dom.btnOpenSecondary.title = isFvi2
+      ? 'Open FVI 2 (CH89) Monitor 2 in a New Tab'
+      : 'Open FVI 1 (CH88) Monitor 2 in a New Tab';
+  }
+  if (isFvi2) {
+    document.title = 'FVI Station 02 (CH89) — Photovoltaic Final Visual Inspection Console';
+  } else if (!isPostLam) {
+    document.title = 'FVI Station 01 (CH88) — Photovoltaic Final Visual Inspection Console';
   }
   if (isPostLam) {
     document.title = 'Post-Lam Station — Photovoltaic Post-Lamination Visual Inspection Console';
@@ -415,14 +446,16 @@ function applyStationModeUI() {
     buildPostLamElAxes();
     initPostLamElViewer();
     updatePostLamElImage(null);
-  } else {
-    // On FVI (/), detect Android / mobile / tablet devices and offer a 1-tap relative link to /postlam
+  } else if (!isFvi2) {
+    // Only show the /postlam reminder on legacy root/index.html (not when user intentionally opened /fvi1 or /fvi2)
     const noticeEl = document.getElementById('mobile-fvi-notice');
     const dismissBtn = document.getElementById('btn-dismiss-mobile-fvi');
+    const pLow = (window.location.pathname || '').toLowerCase();
+    const isLegacyRoot = (pLow === '/' || pLow === '/index.html');
     const ua = (navigator.userAgent || '');
     const isMobileOrTablet = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua)
       || (navigator.maxTouchPoints > 1 && window.innerWidth <= 1280);
-    if (noticeEl && isMobileOrTablet) {
+    if (noticeEl && isLegacyRoot && isMobileOrTablet) {
       noticeEl.style.display = 'flex';
       if (dismissBtn) {
         dismissBtn.addEventListener('click', () => {
@@ -752,7 +785,9 @@ function broadcastModuleChange(modId) {
   const clean = (modId || '').trim().toUpperCase();
   if (clean.length !== 16 || !clean.startsWith('USM')) return;
 
-  const storageKey = state.stationMode === 'postlam' ? 'fvi_active_module_id_postlam' : 'fvi_active_module_id';
+  const storageKey = state.stationMode === 'postlam'
+    ? 'fvi_active_module_id_postlam'
+    : (state.stationMode === 'fvi2' ? 'fvi_active_module_id_fvi2' : 'fvi_active_module_id');
   try {
     localStorage.setItem(storageKey, clean);
   } catch (e) { }
@@ -1671,14 +1706,16 @@ function prefetchModuleData(serial) {
 function updateQueueDisplay() {
   if (!dom.mqttQueuePill) return;
   const isPostLam = state.stationMode === 'postlam';
+  const isFvi2 = state.stationMode === 'fvi2';
+  const defaultChan = isFvi2 ? 'CH89' : 'CH88';
   const rawChan = String(state.activeChannel || '').toUpperCase();
-  const chanNum = rawChan.startsWith('CH') ? rawChan : 'CH88';
-  const badgeText = isPostLam ? 'POST-LAM' : `FVI \u00b7 ${chanNum}`;
+  const chanNum = rawChan.startsWith('CH') ? rawChan : defaultChan;
+  const badgeText = isPostLam ? 'POST-LAM' : (isFvi2 ? `FVI 2 \u00b7 ${chanNum}` : `FVI 1 \u00b7 ${chanNum}`);
   const badgeClass = isPostLam ? 'chan-post-lam' : `chan-${chanNum.toLowerCase()}`;
 
   dom.mqttQueuePill.title = isPostLam
     ? 'Locked Station Mode: Post-Lam Visual Inspection'
-    : `Final Visual Inspection — Conveyor Channel ${chanNum}`;
+    : `Final Visual Inspection ${isFvi2 ? '2' : '1'} — Conveyor Channel ${chanNum}`;
 
   if (dom.queueChannelBadge) {
     dom.queueChannelBadge.textContent = badgeText;
@@ -1687,44 +1724,64 @@ function updateQueueDisplay() {
 }
 
 /**
- * Handle Real-Time MQTT Panel Serial Updates (CH88)
+ * Handle Real-Time MQTT Panel Serial Updates (CH88 for FVI 1, CH89 for FVI 2)
  */
 function handleIncomingMqttSerial(serial, channel) {
   if (state.stationMode === 'postlam') return;
   if (!serial) return;
-  if (channel && channel.toUpperCase() !== 'CH88' && channel.toUpperCase() !== 'MQTT') return;
+  const expectedChan = state.stationMode === 'fvi2' ? 'CH89' : 'CH88';
+  const incomingChan = String(channel || expectedChan).trim().toUpperCase();
+  const normIncoming = incomingChan === 'MQTT' ? 'CH88' : incomingChan;
+  if (normIncoming !== expectedChan) return;
 
   const cleanSerial = serial.trim().toUpperCase().slice(0, 16);
   if (cleanSerial.length !== 16 || !cleanSerial.startsWith('USM')) return;
 
-  // Deduplicate against state.lastSeenChannelSerial['CH88']
-  if (state.lastSeenChannelSerial['CH88'] === cleanSerial) {
+  // Deduplicate against this channel's last seen serial
+  if (state.lastSeenChannelSerial[expectedChan] === cleanSerial) {
     return;
   }
 
-  // Deduplicate against module that was just graded in the last 15 seconds
-  if (state.recentlyGradedModule === cleanSerial && (Date.now() - (state.recentlyGradedAt || 0)) < 15000) {
+  // Deduplicate against module that was just graded in the last 20 seconds
+  if (state.recentlyGradedModule === cleanSerial && (Date.now() - (state.recentlyGradedAt || 0)) < 20000) {
+    return;
+  }
+
+  // Anti-flap: ignore rapid A -> B -> A bounce of a serial already seen on this channel within the last 5 seconds
+  const nowMs = Date.now();
+  if (!state.recentChannelSerialTimes) state.recentChannelSerialTimes = {};
+  const chTimes = state.recentChannelSerialTimes[expectedChan] || (state.recentChannelSerialTimes[expectedChan] = {});
+  Object.keys(chTimes).forEach((s) => {
+    if (nowMs - chTimes[s] > 5000) delete chTimes[s];
+  });
+  if (chTimes[cleanSerial]) {
+    return;
+  }
+
+  // Do not jump away while the operator has the Serial Verification popup actively open
+  if (dom.serialVerifyModal && dom.serialVerifyModal.classList.contains('open') && state.moduleId) {
     return;
   }
 
   // Do not overwrite an active History / URL / Manual inspection or an in-progress inspection with defects/grade
   const activeChanUpper = String(state.activeChannel || '').toUpperCase();
   if (state.moduleId && ['HISTORY', 'URL', 'MANUAL', 'SCANNER'].includes(activeChanUpper)) {
-    state.lastSeenChannelSerial['CH88'] = cleanSerial;
+    state.lastSeenChannelSerial[expectedChan] = cleanSerial;
     return;
   }
   if (state.moduleId && (state.defects.size > 0 || state.grade)) {
     return;
   }
 
-  state.lastSeenChannelSerial['CH88'] = cleanSerial;
+  state.lastSeenChannelSerial[expectedChan] = cleanSerial;
+  chTimes[cleanSerial] = nowMs;
 
   // Background pre-fetch database and FTP telemetry & defects
   prefetchModuleData(cleanSerial);
 
   // Load directly onto the screen
-  loadModule(cleanSerial, 'CH88', false);
-  showToast(`Conveyor [CH88]: Loaded ${cleanSerial}`, 'info');
+  loadModule(cleanSerial, expectedChan, false);
+  showToast(`Conveyor [${expectedChan}]: Loaded ${cleanSerial}`, 'info');
 }
 
 /**
@@ -1940,7 +1997,8 @@ function resetModuleAfterSubmit() {
 
   // Reset station for next scan or arrival
   state.moduleId = '';
-  state.activeChannel = state.stationMode === 'postlam' ? 'POST-LAM' : 'CH88';
+  const defaultChan = state.stationMode === 'fvi2' ? 'CH89' : 'CH88';
+  state.activeChannel = state.stationMode === 'postlam' ? 'POST-LAM' : defaultChan;
   state.isManualScan = false;
   state.isSerialVerified = false;
   state.isSubmittingVerify = false;
@@ -1953,7 +2011,7 @@ function resetModuleAfterSubmit() {
   if (dom.summaryModuleId) {
     dom.summaryModuleId.textContent = state.stationMode === 'postlam'
       ? 'Scan Barcode for Post-Lam...'
-      : 'Scan Barcode or Waiting for CH88...';
+      : `Scan Barcode or Waiting for ${defaultChan}...`;
   }
   updateQueueDisplay();
   updatePostLamElImage(null);
@@ -2006,8 +2064,8 @@ function loadModule(serial, channel = 'MANUAL', loadHistoryDefects = false) {
     }
   }
 
-  // Trigger serial verification immediately when auto-populated via MQTT
-  if (!state.isManualScan && (state.activeChannel === 'CH88' || state.activeChannel === 'MQTT')) {
+  // Trigger serial verification immediately when auto-populated via MQTT (CH88 or CH89)
+  if (!state.isManualScan && (state.activeChannel === 'CH88' || state.activeChannel === 'CH89' || state.activeChannel === 'MQTT')) {
     const loginOpen = dom.loginModal && dom.loginModal.classList.contains('open');
     if (!loginOpen) {
       openSerialVerifyModal('ARRIVAL');
@@ -2740,29 +2798,37 @@ function checkBackendHealth() {
 }
 
 function initConveyorEventStream() {
-  // Post-Lam inspection sits mid-line and must not be overwritten by downstream FVI CH88 conveyor arrivals
+  // Post-Lam inspection sits mid-line and must not be overwritten by downstream FVI CH88/CH89 conveyor arrivals
   if (state.stationMode === 'postlam') {
     return;
   }
+
+  const expectedChan = state.stationMode === 'fvi2' ? 'CH89' : 'CH88';
+  const expectedStation = state.stationMode;
 
   const handleEventData = (rawData) => {
     try {
       const data = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
       if (!data) return;
-
-      // Conveyor channel CH88
-      if (data.ch88_serial) {
-        handleIncomingMqttSerial(data.ch88_serial, 'CH88');
+      if (data.station && String(data.station).trim().toLowerCase() !== expectedStation) {
+        return;
       }
 
-      // Single panel event (only process if channel is 'CH88')
+      // Single panel event strictly matching this station's channel
       const channel = (data.channel || (data.current_panel && data.current_panel.channel) || '').toUpperCase();
-      if (channel === 'CH88') {
+      if (channel === expectedChan) {
         const panelId = data.module_id || data.panel_id || (data.current_panel && data.current_panel.panel_id);
         const panelSource = data.source || (data.current_panel && data.current_panel.source) || '';
         if (panelId && panelSource !== 'Initial Baseline') {
-          handleIncomingMqttSerial(panelId, 'CH88');
+          handleIncomingMqttSerial(panelId, expectedChan);
+          return;
         }
+      }
+
+      // Fallback channel-specific serial field
+      const chSerial = expectedChan === 'CH89' ? data.ch89_serial : data.ch88_serial;
+      if (chSerial) {
+        handleIncomingMqttSerial(chSerial, expectedChan);
       }
     } catch (e) { }
   };
@@ -2796,9 +2862,9 @@ function initConveyorEventStream() {
     } catch (e) { }
   }
 
-  // Poll current module and CH88 conveyor status immediately & every 3 seconds
+  // Poll current module and this station's conveyor status immediately & every 3 seconds
   const pollCurrentConveyor = () => {
-    fetch(`${config.apiBaseUrl}/api/module/current`)
+    fetch(`${config.apiBaseUrl}/api/module/current?station=${encodeURIComponent(state.stationMode)}`)
       .then(res => res.ok ? res.json() : null)
       .then(data => {
         if (!data) return;
@@ -2810,9 +2876,11 @@ function initConveyorEventStream() {
               : 'status-indicator-pill';
           }
         }
-        const ch88Mod = data.ch88_serial || (data.channel === 'CH88' ? data.panel_id : null);
-        if (ch88Mod) {
-          handleIncomingMqttSerial(ch88Mod, 'CH88');
+        const chMod = expectedChan === 'CH89'
+          ? (data.ch89_serial || (data.channel === 'CH89' ? data.panel_id : null))
+          : (data.ch88_serial || (data.channel === 'CH88' ? data.panel_id : null));
+        if (chMod) {
+          handleIncomingMqttSerial(chMod, expectedChan);
         }
       })
       .catch(() => { });

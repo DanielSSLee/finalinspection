@@ -786,3 +786,52 @@ html, body {
   font-size: 0.85rem;
   color: var(--accent-cyan);
 }
+
+/* Tablet / Narrow Screen Support for Monitor 2 (e.g. FVI 2 on tablet) */
+@media (max-width: 1024px) {
+  .telemetry-body {
+    overflow-y: auto;
+    height: auto;
+  }
+
+  .telemetry-viewport {
+    height: auto;
+    min-height: calc(100vh - 56px);
+    overflow: visible;
+  }
+
+  .telemetry-header {
+    flex-wrap: wrap;
+    height: auto;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .top-zone-row {
+    flex-direction: column;
+    height: auto;
+  }
+
+  .el-panel,
+  .sunsim-panel {
+    width: 100%;
+    height: auto;
+  }
+
+  .el-viewport-container {
+    min-height: 280px;
+  }
+
+  .canvas-container {
+    min-height: 220px;
+  }
+
+  .hipot-panel {
+    height: auto;
+  }
+
+  .hipot-db-grid {
+    grid-template-columns: repeat(2, 1fr);
+    height: auto;
+  }
+}

@@ -2189,6 +2189,16 @@ body.station-postlam .queue-channel-badge {
   padding: 2px 8px;
 }
 
+body.station-postlam #btn-open-secondary {
+  display: none !important;
+}
+
+.queue-channel-badge.chan-ch89 {
+  background: #7c3aed;
+  border: 1px solid rgba(167, 139, 250, 0.65);
+  color: #ffffff;
+}
+
 /* Post-Lam Embedded EL1 Viewer Card (Visible on Android Tablet / Single-Screen Post-Lam Mode) */
 body.station-postlam #card-postlam-el {
   display: flex !important;
@@ -2392,22 +2402,53 @@ body.station-postlam .back-card {
   color: #64748b;
 }
 
-@media (max-width: 960px) {
-  body.station-postlam .console-header {
+@media (max-width: 1200px) {
+  body.station-postlam .console-header,
+  body.station-fvi2 .console-header {
     flex-wrap: wrap;
     height: auto;
     gap: 8px;
     padding: 8px 10px;
   }
 
-  body.station-postlam .outline-card-header {
+  body.station-fvi2 .header-segment {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  body.station-fvi2 .action-segment {
+    width: 100%;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  body.station-postlam .outline-card-header,
+  body.station-fvi2 .outline-card-header {
     flex-wrap: wrap;
     gap: 6px;
   }
 
-  body.station-postlam .grade-toggle {
+  body.station-postlam .grade-toggle,
+  body.station-fvi2 .grade-toggle {
     min-height: 40px;
     padding: 4px 10px;
+  }
+
+  body.station-fvi2 .console-btn {
+    min-height: 38px;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  body.station-fvi2 .vertical-inspection-stack {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 10px 10px 24px 10px;
+  }
+
+  body.station-fvi2 .strip-header-bar {
+    flex-wrap: wrap;
+    gap: 6px;
   }
 
   body.station-postlam .postlam-el-viewport {

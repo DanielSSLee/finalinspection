@@ -351,7 +351,32 @@ def _normalize_station(raw_val):
     s = str(raw_val or "").strip().lower()
     if s in ("postlam", "post_lam", "post-lam", "pl"):
         return "postlam"
+    if s in ("fvi2", "fvi-2", "fvi_2", "station2", "ch89", "89"):
+        return "fvi2"
     return "fvi"
+
+
+def _station_channel(station):
+    st = _normalize_station(station)
+    if st == "fvi2":
+        return "CH89"
+    if st == "fvi":
+        return "CH88"
+    return ""
+
+
+def _tag_tester_name(tester_name, station):
+    base = str(tester_name or "Inspector").strip() or "Inspector"
+    st = _normalize_station(station)
+    if st == "fvi":
+        tag = "[FVI1]"
+    elif st == "fvi2":
+        tag = "[FVI2]"
+    else:
+        return base
+    if base.upper().endswith(tag):
+        return base
+    return f"{base} {tag}"
 
 
 def _resolve_station_mode(query_params=None, payload=None):
@@ -558,11 +583,27 @@ current_conveyor_panel = {
     "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     "source": "Initial Baseline"
 }
+current_conveyor_panel_by_station = {
+    "fvi": {
+        "panel_id": "",
+        "channel": "IDLE",
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "source": "Initial Baseline"
+    },
+    "fvi2": {
+        "panel_id": "",
+        "channel": "IDLE",
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "source": "Initial Baseline"
+    }
+}
 active_main_screen_module = ""
-active_main_screen_module_by_station = {"fvi": "", "postlam": ""}
+active_main_screen_module_by_station = {"fvi": "", "fvi2": "", "postlam": ""}
 active_sessions = {}  # token -> user dict
 mqtt_connected = False
 mqtt_channel_serials = {"CH88": None, "CH89": None}
+_channel_recent_serials = {"CH88": {}, "CH89": {}}  # serial -> last accepted monotonic timestamp (anti-flap)
+_channel_recent_graded = {"CH88": {}, "CH89": {}}   # serial -> graded monotonic timestamp (ignore trailing MQTT echoes)
 mqtt_queue = []  # list of {"panel_id": str, "channel": "CH88"|"CH89", "timestamp": str, "source": str}
 prefetched_telemetry = {}  # panel_id -> {"sunsim": ..., "hipot": ..., "el_image": ..., "el_fallback": ..., "cached_at": float}
 _initial_conveyor_seeded = False
@@ -571,6 +612,10 @@ _recent_inspections = {}  # (station, module_id) -> {"grade": grade, "timestamp"
 _mqtt_sock_lock = threading.Lock()
 _active_mqtt_sock = None
 _conveyor_send_lock = threading.Lock()
+_conveyor_send_state = {
+    "CH88": {"last_send_time": 0.0, "last_sent_module_id": "", "pulse_active": False, "pulse_gen": 0},
+    "CH89": {"last_send_time": 0.0, "last_sent_module_id": "", "pulse_active": False, "pulse_gen": 0},
+}
 _last_conveyor_send_time = 0.0
 _last_sent_module_id = ""
 _send_pulse_active = False
@@ -1359,53 +1404,59 @@ def extract_serial_from_payload(raw_payload):
         else:
             payload = raw_payload
 
+        def _pick_usm(val):
+            if isinstance(val, list):
+                for item in val:
+                    s = str(item or "").strip().upper()
+                    if s.startswith("USM"):
+                        return s
+                return None
+            if val:
+                s = str(val).strip().upper()
+                if s.startswith("USM"):
+                    return s
+            return None
+
         serial = None
         if isinstance(payload, dict):
-            id_val = payload.get("ID")
-            if isinstance(id_val, list):
-                for item in id_val:
-                    if item and str(item).strip():
-                        serial = str(item).strip()
-                        break
-            elif id_val:
-                serial = str(id_val).strip()
-
-            if not serial:
-                id_cv = payload.get("ID(CV)")
-                if isinstance(id_cv, list):
-                    for item in id_cv:
-                        if item and str(item).strip():
-                            serial = str(item).strip()
-                            break
-                elif id_cv:
-                    serial = str(id_cv).strip()
-
-            if not serial:
-                for k in ("panel_id", "serial_number", "module_id"):
-                    val = payload.get(k)
-                    if val:
-                        serial = str(val).strip()
-                        break
+            # Prefer ID, then ID(CV) (e.g. CH89 sends {"ID": ["1"], "ID(CV)": ["USM..."]}), then common keys
+            for k in ("ID", "ID(CV)", "panel_id", "serial_number", "module_id"):
+                serial = _pick_usm(payload.get(k))
+                if serial:
+                    break
         elif isinstance(payload, str):
-            serial = payload.strip()
+            serial = _pick_usm(payload)
 
         if serial:
-            serial = serial.strip().upper()
-            if serial.startswith("USM"):
-                return serial
+            return serial
     except Exception as e:
         print(f"[MQTT] Serial extraction error: {e}")
     return None
 
+def _get_cmd_topic_for_channel(channel="CH88"):
+    ch = str(channel or "CH88").strip().upper()
+    mqtt_cfg = CONFIG.get("mqtt", {})
+    if ch == "CH89":
+        return _env_str("MQTT_CMD_TOPIC_CH89", "usm/cstx/prod/line2/CH89/cmd")
+    return mqtt_cfg.get("cmd_topic", "usm/cstx/prod/line2/CH88/cmd")
+
+
 def handle_conveyor_serial_arrival(serial, channel="CH88"):
     """
-    Handles conveyor arrivals on CH88, pre-fetches DB/FTP telemetry,
-    sets active module directly (no queueing), and broadcasts SSE updates.
+    Handles conveyor arrivals on CH88 (FVI 1) and CH89 (FVI 2), pre-fetches DB/FTP telemetry,
+    updates that station's active module directly, and broadcasts station-scoped SSE updates.
     """
     global current_conveyor_panel, mqtt_channel_serials, mqtt_queue, active_main_screen_module
     global _send_pulse_active, _send_pulse_gen
 
-    if str(channel).upper() not in ("CH88", "88", "MQTT"):
+    ch_upper = str(channel or "").strip().upper()
+    if ch_upper in ("CH88", "88", "MQTT"):
+        norm_ch = "CH88"
+        target_station = "fvi"
+    elif ch_upper in ("CH89", "89"):
+        norm_ch = "CH89"
+        target_station = "fvi2"
+    else:
         return
 
     if not serial:
@@ -1414,58 +1465,82 @@ def handle_conveyor_serial_arrival(serial, channel="CH88"):
     if len(clean_serial) != 16 or not clean_serial.startswith("USM"):
         return
 
-    # Deduplication check against CH88 previous serial
-    last_serial = mqtt_channel_serials.get("CH88")
+    # Deduplication check against this channel's previous serial + anti-flap / trailing-echo suppression
+    last_serial = mqtt_channel_serials.get(norm_ch)
     if clean_serial == last_serial:
         return
 
-    print(f"[MQTT Conveyor] New serial arrived on CH88: {clean_serial} (Previous: {last_serial})")
-    mqtt_channel_serials["CH88"] = clean_serial
+    now_mono = time.monotonic()
+    graded_map = _channel_recent_graded.setdefault(norm_ch, {})
+    for k in [s for s, ts_g in graded_map.items() if now_mono - ts_g > 20.0]:
+        graded_map.pop(k, None)
+    if clean_serial in graded_map:
+        return
 
-    # Safety Interlock Layer 3: Cancel any active SEND=1 pulse immediately when the next module reaches CH88
+    recent_map = _channel_recent_serials.setdefault(norm_ch, {})
+    for k in [s for s, ts_r in recent_map.items() if now_mono - ts_r > 4.0]:
+        recent_map.pop(k, None)
+    if clean_serial in recent_map:
+        # Ignore rapid A -> B -> A oscillation while a module is moving past the sensor
+        return
+
+    print(f"[MQTT Conveyor] New serial arrived on {norm_ch} ({target_station}): {clean_serial} (Previous: {last_serial})")
+    mqtt_channel_serials[norm_ch] = clean_serial
+    recent_map[clean_serial] = now_mono
+
+    # Safety Interlock Layer 3: Cancel any active SEND=1 pulse on THIS channel immediately when the next module reaches it
     should_force_reset = False
     with _conveyor_send_lock:
-        _send_pulse_gen += 1
-        if _send_pulse_active:
-            _send_pulse_active = False
+        st_state = _conveyor_send_state.setdefault(norm_ch, {"last_send_time": 0.0, "last_sent_module_id": "", "pulse_active": False, "pulse_gen": 0})
+        st_state["pulse_gen"] += 1
+        if st_state["pulse_active"]:
+            st_state["pulse_active"] = False
             should_force_reset = True
+        if norm_ch == "CH88":
+            _send_pulse_gen = st_state["pulse_gen"]
+            _send_pulse_active = st_state["pulse_active"]
     if should_force_reset:
-        cmd_topic = CONFIG["mqtt"].get("cmd_topic", "usm/cstx/prod/line2/CH88/cmd")
+        cmd_topic = _get_cmd_topic_for_channel(norm_ch)
         threading.Thread(
             target=publish_mqtt_message,
             args=(cmd_topic, {"SEND": 0}),
             daemon=True
         ).start()
-        print(f"[MQTT PLC] Force-reset SEND=0 on {cmd_topic} due to new CH88 arrival: {clean_serial}")
+        print(f"[MQTT PLC] Force-reset SEND=0 on {cmd_topic} due to new {norm_ch} arrival: {clean_serial}")
 
     ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
     # 1. Background pre-fetch all telemetry & FTP image
     threading.Thread(target=prefetch_all_data_for_module, args=(clean_serial,), daemon=True).start()
 
-    # 2. Update active state immediately & clear queue
+    # 2. Update active state for this station only
     panel_entry = {
         "panel_id": clean_serial,
-        "channel": "CH88",
+        "channel": norm_ch,
+        "station": target_station,
         "timestamp": ts,
-        "source": "MQTT CH88"
+        "source": f"MQTT {norm_ch}"
     }
 
-    current_conveyor_panel = panel_entry
-    active_main_screen_module = clean_serial
-    mqtt_queue.clear()
+    current_conveyor_panel_by_station[target_station] = panel_entry
+    active_main_screen_module_by_station[target_station] = clean_serial
+    if target_station == "fvi":
+        current_conveyor_panel = panel_entry
+        active_main_screen_module = clean_serial
+    mqtt_queue = [item for item in mqtt_queue if item.get("channel") != norm_ch]
 
-    # 3. Broadcast via SSE (both named PANEL_ARRIVED and default message)
+    # 3. Broadcast via SSE (station-scoped so FVI 1, FVI 2, and Post-Lam never mix)
     update_event = {
         "type": "MQTT_CONVEYOR_UPDATE",
+        "station": target_station,
         "module_id": clean_serial,
         "panel_id": clean_serial,
         "queued_serial": clean_serial,
         "active_module_id": clean_serial,
-        "channel": "CH88",
-        "ch88_serial": clean_serial,
-        "ch89_serial": None,
-        "current_panel": current_conveyor_panel,
+        "channel": norm_ch,
+        "ch88_serial": mqtt_channel_serials.get("CH88"),
+        "ch89_serial": mqtt_channel_serials.get("CH89"),
+        "current_panel": panel_entry,
         "queue": [],
         "timestamp": ts
     }
@@ -1605,10 +1680,11 @@ def publish_mqtt_message(topic_str, payload_dict):
             except Exception:
                 pass
 
-def trigger_conveyor_send_pulse(module_id):
+def trigger_conveyor_send_pulse(module_id, channel="CH88"):
     """
-    Pulses {"SEND": 1} -> {"SEND": 0} on CONFIG['mqtt']['cmd_topic'] after grading an FVI module,
-    enforcing one-send-per-serial and a travel buffer cooldown so incoming modules are not prematurely sent.
+    Pulses {"SEND": 1} -> {"SEND": 0} on the channel's MQTT cmd topic after grading an FVI module,
+    enforcing per-channel one-send-per-serial and travel buffer cooldowns so FVI 1 (CH88) and FVI 2 (CH89)
+    never interfere with each other.
     """
     global _last_conveyor_send_time, _last_sent_module_id, _send_pulse_active, _send_pulse_gen
 
@@ -1618,31 +1694,38 @@ def trigger_conveyor_send_pulse(module_id):
     if not mqtt_cfg.get("auto_send_on_grade", True):
         return False, "AUTO_SEND_DISABLED"
 
-    cmd_topic = mqtt_cfg.get("cmd_topic", "usm/cstx/prod/line2/CH88/cmd")
+    norm_ch = "CH89" if str(channel or "").strip().upper() in ("CH89", "89", "FVI2") else "CH88"
+    cmd_topic = _get_cmd_topic_for_channel(norm_ch)
     pulse_sec = max(0.2, float(mqtt_cfg.get("send_pulse_sec", 1.5)))
     cooldown_sec = max(pulse_sec, float(mqtt_cfg.get("send_cooldown_sec", 8.0)))
     clean_mod = str(module_id or "").strip().upper()
 
     with _conveyor_send_lock:
+        st_state = _conveyor_send_state.setdefault(norm_ch, {"last_send_time": 0.0, "last_sent_module_id": "", "pulse_active": False, "pulse_gen": 0})
         now = time.time()
-        # Layer 1: One-send-per-serial interlock
-        if clean_mod and clean_mod == _last_sent_module_id:
-            print(f"[MQTT PLC] Conveyor send blocked for {clean_mod}: ALREADY_SENT_FOR_MODULE")
+        # Layer 1: One-send-per-serial interlock (per channel)
+        if clean_mod and clean_mod == st_state["last_sent_module_id"]:
+            print(f"[MQTT PLC] {norm_ch} conveyor send blocked for {clean_mod}: ALREADY_SENT_FOR_MODULE")
             return False, "ALREADY_SENT_FOR_MODULE"
 
-        # Layer 2: Travel buffer cooldown
-        elapsed = now - _last_conveyor_send_time
-        if _last_conveyor_send_time > 0 and elapsed < cooldown_sec:
+        # Layer 2: Travel buffer cooldown (per channel)
+        elapsed = now - st_state["last_send_time"]
+        if st_state["last_send_time"] > 0 and elapsed < cooldown_sec:
             remaining = cooldown_sec - elapsed
             status = f"BUFFER_COOLDOWN_ACTIVE ({remaining:.1f}s left)"
-            print(f"[MQTT PLC] Conveyor send blocked for {clean_mod}: {status}")
+            print(f"[MQTT PLC] {norm_ch} conveyor send blocked for {clean_mod}: {status}")
             return False, status
 
-        _last_conveyor_send_time = now
-        _last_sent_module_id = clean_mod
-        _send_pulse_active = True
-        _send_pulse_gen += 1
-        my_gen = _send_pulse_gen
+        st_state["last_send_time"] = now
+        st_state["last_sent_module_id"] = clean_mod
+        st_state["pulse_active"] = True
+        st_state["pulse_gen"] += 1
+        my_gen = st_state["pulse_gen"]
+        if norm_ch == "CH88":
+            _last_conveyor_send_time = now
+            _last_sent_module_id = clean_mod
+            _send_pulse_active = True
+            _send_pulse_gen = my_gen
 
     def _pulse_worker():
         global _send_pulse_active
@@ -1652,14 +1735,16 @@ def trigger_conveyor_send_pulse(module_id):
             deadline = time.time() + pulse_sec
             while time.time() < deadline:
                 with _conveyor_send_lock:
-                    if _send_pulse_gen != my_gen:
+                    if _conveyor_send_state[norm_ch]["pulse_gen"] != my_gen:
                         return
                 time.sleep(0.1)
         finally:
             with _conveyor_send_lock:
-                still_mine = (_send_pulse_gen == my_gen)
+                still_mine = (_conveyor_send_state[norm_ch]["pulse_gen"] == my_gen)
                 if still_mine:
-                    _send_pulse_active = False
+                    _conveyor_send_state[norm_ch]["pulse_active"] = False
+                    if norm_ch == "CH88":
+                        _send_pulse_active = False
             if still_mine:
                 ok0 = publish_mqtt_message(cmd_topic, {"SEND": 0})
                 print(f"[MQTT PLC] Sent {{\"SEND\": 0}} -> {cmd_topic} for {clean_mod} (ok={ok0})")
@@ -1675,6 +1760,7 @@ def _run_socket_mqtt_listener():
     password = CONFIG["mqtt"].get("password", "3cwDa4Lf6NZH2u")
     topics_to_sub = [
         ("usm/cstx/prod/line2/CH88", 0),
+        ("usm/cstx/prod/line2/CH89", 0),
         ("usm/cstx/prod/line2/#", 0)
     ]
 
@@ -1773,11 +1859,16 @@ def _run_socket_mqtt_listener():
                         msg_payload = body[offset:]
 
                         topic_upper = topic_str.upper()
-                        if ("CH88" in topic_upper or topic_upper.endswith("88")) and not topic_upper.endswith("/CMD"):
-                            channel = "CH88"
-                            serial = extract_serial_from_payload(msg_payload)
-                            if serial:
-                                handle_conveyor_serial_arrival(serial, channel)
+                        if not topic_upper.endswith("/CMD"):
+                            channel = None
+                            if "CH88" in topic_upper or topic_upper.endswith("/88"):
+                                channel = "CH88"
+                            elif "CH89" in topic_upper or topic_upper.endswith("/89"):
+                                channel = "CH89"
+                            if channel:
+                                serial = extract_serial_from_payload(msg_payload)
+                                if serial:
+                                    handle_conveyor_serial_arrival(serial, channel)
                     except Exception as me:
                         print(f"[MQTT Message Parse Error] {me}")
 
@@ -1895,6 +1986,10 @@ class FVIEdgeHandler(BaseHTTPRequestHandler):
         station = _resolve_station_mode(query_params=query)
         if path_lower == "/postlam" or path_lower.startswith("/postlam/"):
             station = "postlam"
+        elif path_lower == "/fvi2" or path_lower.startswith("/fvi2/"):
+            station = "fvi2"
+        elif path_lower == "/fvi1" or path_lower.startswith("/fvi1/"):
+            station = "fvi"
 
         # 1. Server-Sent Events (SSE) Stream for real-time MQTT Conveyor updates
         if path in ("/api/stream", "/api/conveyor/stream"):
@@ -1990,10 +2085,19 @@ class FVIEdgeHandler(BaseHTTPRequestHandler):
         if path == "/api/module/active":
             if station == "postlam":
                 mod = active_main_screen_module_by_station.get("postlam") or ""
+            elif station == "fvi2":
+                st_panel = current_conveyor_panel_by_station.get("fvi2") or {}
+                mod = (
+                    active_main_screen_module_by_station.get("fvi2")
+                    or st_panel.get("panel_id")
+                    or ""
+                )
             else:
+                st_panel = current_conveyor_panel_by_station.get("fvi") or {}
                 mod = (
                     active_main_screen_module_by_station.get("fvi")
                     or active_main_screen_module
+                    or st_panel.get("panel_id")
                     or current_conveyor_panel.get("panel_id")
                     or ""
                 )
@@ -2006,9 +2110,12 @@ class FVIEdgeHandler(BaseHTTPRequestHandler):
             })
             return
 
-        # 4. Get Current Conveyor Panel ID
+        # 4. Get Current Conveyor Panel ID (station-scoped for FVI 1 CH88 vs FVI 2 CH89)
         if path in ("/api/module/current", "/api/conveyor/current"):
-            if (not current_conveyor_panel.get("panel_id")) and (not mqtt_channel_serials.get("CH88")) and (not _initial_conveyor_seeded):
+            st_key = "fvi2" if station == "fvi2" else "fvi"
+            st_ch = "CH89" if st_key == "fvi2" else "CH88"
+            st_panel = current_conveyor_panel_by_station.get(st_key) or {"panel_id": "", "channel": "IDLE", "timestamp": "", "source": ""}
+            if st_key == "fvi" and (not current_conveyor_panel.get("panel_id")) and (not mqtt_channel_serials.get("CH88")) and (not _initial_conveyor_seeded):
                 _initial_conveyor_seeded = True
                 latest_mod = get_latest_production_module()
                 if latest_mod and len(str(latest_mod).strip()) == 16 and str(latest_mod).strip().upper().startswith("USM"):
@@ -2017,17 +2124,21 @@ class FVIEdgeHandler(BaseHTTPRequestHandler):
                     current_conveyor_panel = {
                         "panel_id": clean_latest,
                         "channel": "CH88",
+                        "station": "fvi",
                         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                         "source": "MQTT CH88"
                     }
+                    current_conveyor_panel_by_station["fvi"] = current_conveyor_panel
+                    st_panel = current_conveyor_panel
                     if not active_main_screen_module:
                         active_main_screen_module = clean_latest
                         active_main_screen_module_by_station["fvi"] = clean_latest
             self.send_json(200, {
-                "panel_id": current_conveyor_panel.get("panel_id"),
-                "channel": current_conveyor_panel.get("channel", "CH88"),
-                "timestamp": current_conveyor_panel.get("timestamp"),
-                "source": current_conveyor_panel.get("source"),
+                "station": st_key,
+                "panel_id": st_panel.get("panel_id"),
+                "channel": st_panel.get("channel", st_ch),
+                "timestamp": st_panel.get("timestamp"),
+                "source": st_panel.get("source"),
                 "mqtt_connected": mqtt_connected,
                 "ch88_serial": mqtt_channel_serials.get("CH88"),
                 "ch89_serial": mqtt_channel_serials.get("CH89"),
@@ -2506,7 +2617,9 @@ class FVIEdgeHandler(BaseHTTPRequestHandler):
                 self.wfile.write(content)
                 return
 
-        if path_lower in ("/postlam/", "/postlam/second/", "/postlam/screen2/", "/postlam/monitor2/", "/postlam/telemetry/"):
+        if path_lower in ("/postlam/", "/postlam/second/", "/postlam/screen2/", "/postlam/monitor2/", "/postlam/telemetry/",
+                          "/fvi1/", "/fvi1/second/", "/fvi1/screen2/", "/fvi1/monitor2/", "/fvi1/telemetry/",
+                          "/fvi2/", "/fvi2/second/", "/fvi2/screen2/", "/fvi2/monitor2/", "/fvi2/telemetry/"):
             clean_dest = path_lower.rstrip("/")
             query_str = f"?{parsed.query}" if parsed.query else ""
             self.send_response(302)
@@ -2518,8 +2631,24 @@ class FVIEdgeHandler(BaseHTTPRequestHandler):
             self._serve_html_with_station(BASE_DIR / "index.html", station_mode="postlam")
             return
 
+        if path_lower == "/fvi1":
+            self._serve_html_with_station(BASE_DIR / "index.html", station_mode="fvi")
+            return
+
+        if path_lower == "/fvi2":
+            self._serve_html_with_station(BASE_DIR / "index.html", station_mode="fvi2")
+            return
+
         if path_lower in ("/postlam/second", "/postlam/screen2", "/postlam/monitor2", "/postlam/telemetry"):
             self._serve_html_with_station(BASE_DIR / "telemetry.html", station_mode="postlam")
+            return
+
+        if path_lower in ("/fvi1/second", "/fvi1/screen2", "/fvi1/monitor2", "/fvi1/telemetry"):
+            self._serve_html_with_station(BASE_DIR / "telemetry.html", station_mode="fvi")
+            return
+
+        if path_lower in ("/fvi2/second", "/fvi2/screen2", "/fvi2/monitor2", "/fvi2/telemetry"):
+            self._serve_html_with_station(BASE_DIR / "telemetry.html", station_mode="fvi2")
             return
 
         if path in ("/second/", "/screen2/", "/monitor2/", "/telemetry/"):
@@ -2534,15 +2663,24 @@ class FVIEdgeHandler(BaseHTTPRequestHandler):
             self._serve_html_with_station(BASE_DIR / "telemetry.html", station_mode=station)
             return
 
+        # Root "/" serves the Station Launcher page (unless a direct ?module= or ?station= query is provided)
+        if path == "/" and not query.get("module") and not query.get("serial") and not query.get("station"):
+            launcher_path = BASE_DIR / "launcher.html"
+            if launcher_path.exists():
+                self._serve_html_with_station(launcher_path, station_mode=station)
+                return
+
         rel_path = path.lstrip("/")
-        if rel_path.startswith("postlam/"):
-            rel_path = rel_path[len("postlam/"):]
+        for prefix in ("postlam/", "fvi1/", "fvi2/"):
+            if rel_path.lower().startswith(prefix):
+                rel_path = rel_path[len(prefix):]
+                break
         if not rel_path or rel_path == "":
             rel_path = "index.html"
         
         if rel_path in ("database", "records", "history", "grading"):
             query_str = f"?{parsed.query}" if parsed.query else ""
-            dest_prefix = "/postlam" if station == "postlam" else ""
+            dest_prefix = "/postlam" if station == "postlam" else ("/fvi2" if station == "fvi2" else "/fvi1")
             self.send_response(302)
             self.send_header("Location", f"{dest_prefix}/database.html{query_str}")
             self.end_headers()
@@ -2599,12 +2737,17 @@ class FVIEdgeHandler(BaseHTTPRequestHandler):
             module_id = str(payload.get("module_id") or payload.get("panel_id") or "").strip().upper()[:16]
             if len(module_id) == 16 and module_id.startswith("USM"):
                 active_main_screen_module_by_station[station] = module_id
-                channel = str(payload.get("channel", "CH88" if station == "fvi" else "MANUAL")).strip().upper()
-                if station == "fvi":
-                    active_main_screen_module = module_id
-                    current_conveyor_panel["panel_id"] = module_id
-                    if channel in ("CH88", "MANUAL"):
-                        current_conveyor_panel["channel"] = channel
+                channel = str(payload.get("channel", _station_channel(station) or "MANUAL")).strip().upper()
+                if station in ("fvi", "fvi2"):
+                    st_panel = current_conveyor_panel_by_station.setdefault(station, {"panel_id": "", "channel": "IDLE", "timestamp": "", "source": ""})
+                    st_panel["panel_id"] = module_id
+                    if channel in ("CH88", "CH89", "MANUAL", "HISTORY", "URL", "SCANNER"):
+                        st_panel["channel"] = channel
+                    if station == "fvi":
+                        active_main_screen_module = module_id
+                        current_conveyor_panel["panel_id"] = module_id
+                        if channel in ("CH88", "MANUAL", "HISTORY", "URL", "SCANNER"):
+                            current_conveyor_panel["channel"] = channel
                 broadcast_sse("ACTIVE_MODULE_SYNC", {
                     "module_id": module_id,
                     "panel_id": module_id,
@@ -2686,7 +2829,7 @@ class FVIEdgeHandler(BaseHTTPRequestHandler):
             defect_code = payload.get("defect_code", "A1")
             defect_name = payload.get("defect_name") or str(payload.get("defect_type") or "Defect")
             defect_type = str(defect_name).strip()[:30]
-            tester_name = str(payload.get("tester_name") or payload.get("operator_name", "Inspector")).strip()
+            tester_name = _tag_tester_name(payload.get("tester_name") or payload.get("operator_name", "Inspector"), station)
             side = str(payload.get("side", "front")).strip().lower()
 
             if not module_id or not defect_location:
@@ -2780,7 +2923,7 @@ class FVIEdgeHandler(BaseHTTPRequestHandler):
                 "3": "3"
             }
             grade = GRADE_MAP.get(raw_grade, raw_grade)[:1]
-            tester_name = str(payload.get("tester_name") or payload.get("operator_name", "Inspector")).strip()
+            tester_name = _tag_tester_name(payload.get("tester_name") or payload.get("operator_name", "Inspector"), station)
 
             if not module_id or len(module_id) != 16 or not module_id.startswith("USM"):
                 self.send_json(400, {"error": "Module serial must start with USM and have 16 characters (including USM)"})
@@ -2855,41 +2998,31 @@ class FVIEdgeHandler(BaseHTTPRequestHandler):
                 if active_main_screen_module_by_station.get("postlam") == module_id:
                     active_main_screen_module_by_station["postlam"] = ""
             else:
+                st_key = "fvi2" if station == "fvi2" else "fvi"
+                st_ch = "CH89" if st_key == "fvi2" else "CH88"
+                st_panel = current_conveyor_panel_by_station.get(st_key) or {}
                 mqtt_queue = [item for item in mqtt_queue if item.get("panel_id") != module_id]
-                if mqtt_queue:
-                    next_panel = mqtt_queue.pop(0)
-                    current_conveyor_panel = next_panel
-                    active_main_screen_module = current_conveyor_panel.get("panel_id")
-                    active_main_screen_module_by_station["fvi"] = active_main_screen_module or ""
-                    ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-                    broadcast_sse("PANEL_ARRIVED", {
-                        "type": "MQTT_CONVEYOR_UPDATE",
-                        "module_id": current_conveyor_panel.get("panel_id"),
-                        "panel_id": current_conveyor_panel.get("panel_id"),
-                        "channel": current_conveyor_panel.get("channel", "CH88"),
-                        "ch88_serial": mqtt_channel_serials.get("CH88"),
-                        "ch89_serial": mqtt_channel_serials.get("CH89"),
-                        "current_panel": current_conveyor_panel,
-                        "queue": mqtt_queue,
-                        "timestamp": ts
-                    })
-                else:
-                    # Clear active conveyor state so graded module is not reloaded on page refresh
-                    if current_conveyor_panel.get("panel_id") == module_id:
-                        current_conveyor_panel = {
-                            "panel_id": "",
-                            "channel": "IDLE",
-                            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                            "source": "Graded"
-                        }
-                    if mqtt_channel_serials.get("CH88") == module_id:
-                        mqtt_channel_serials["CH88"] = None
-                    if active_main_screen_module == module_id:
-                        active_main_screen_module = ""
-                    if active_main_screen_module_by_station.get("fvi") == module_id:
-                        active_main_screen_module_by_station["fvi"] = ""
+                # Clear this station's active conveyor state so graded module is not reloaded on refresh
+                if st_panel.get("panel_id") == module_id:
+                    cleared_panel = {
+                        "panel_id": "",
+                        "channel": "IDLE",
+                        "station": st_key,
+                        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        "source": "Graded"
+                    }
+                    current_conveyor_panel_by_station[st_key] = cleared_panel
+                    if st_key == "fvi":
+                        current_conveyor_panel = cleared_panel
+                if mqtt_channel_serials.get(st_ch) == module_id:
+                    mqtt_channel_serials[st_ch] = None
+                _channel_recent_graded.setdefault(st_ch, {})[module_id] = time.monotonic()
+                if active_main_screen_module_by_station.get(st_key) == module_id:
+                    active_main_screen_module_by_station[st_key] = ""
+                if st_key == "fvi" and active_main_screen_module == module_id:
+                    active_main_screen_module = ""
 
-                conveyor_sent, conveyor_send_status = trigger_conveyor_send_pulse(module_id)
+                conveyor_sent, conveyor_send_status = trigger_conveyor_send_pulse(module_id, channel=st_ch)
 
             self.send_json(200, {
                 "success": True,

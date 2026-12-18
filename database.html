@@ -1455,9 +1455,16 @@
     const detectedStation = (() => {
       const qSt = (urlParams.get('station') || urlParams.get('mode') || '').trim().toLowerCase();
       if (qSt === 'postlam' || qSt === 'post-lam' || qSt === 'post_lam') return 'postlam';
-      if (qSt === 'fvi') return 'fvi';
-      if (window.location.pathname.toLowerCase().startsWith('/postlam')) return 'postlam';
-      if (typeof window.__INITIAL_STATION_MODE__ === 'string' && window.__INITIAL_STATION_MODE__.toLowerCase() === 'postlam') return 'postlam';
+      if (qSt === 'fvi2' || qSt === 'fvi-2' || qSt === 'fvi_2' || qSt === 'ch89') return 'fvi2';
+      if (qSt === 'fvi' || qSt === 'fvi1') return 'fvi';
+      const pLow = window.location.pathname.toLowerCase();
+      if (pLow.startsWith('/postlam')) return 'postlam';
+      if (pLow.startsWith('/fvi2')) return 'fvi2';
+      if (typeof window.__LOCKED_STATION_MODE__ === 'string') {
+        const lk = window.__LOCKED_STATION_MODE__.toLowerCase();
+        if (lk === 'postlam') return 'postlam';
+        if (lk === 'fvi2') return 'fvi2';
+      }
       return 'fvi';
     })();
 
@@ -2044,7 +2051,7 @@
         const relTime = formatRelativeTime(item.tested_at);
         const defectCount = parseInt(item.defect_count, 10) || 0;
 
-        const consolePath = state.stationMode === 'postlam' ? '/postlam' : '/index.html';
+        const consolePath = state.stationMode === 'postlam' ? '/postlam' : (state.stationMode === 'fvi2' ? '/fvi2' : '/fvi1');
         const defectSummaryText = (item.defect_summary || '').trim();
         const hasPower = item.pmpp !== null && item.pmpp !== undefined && !isNaN(Number(item.pmpp));
         const powerText = hasPower ? `${Number(item.pmpp).toFixed(1)} W` : '--';
@@ -2463,11 +2470,20 @@
         if (backBtn) backBtn.href = '/postlam';
         const telBtn = document.getElementById('btn-open-telemetry');
         if (telBtn) telBtn.href = '/postlam/second';
-      } else {
+      } else if (state.stationMode === 'fvi2') {
+        const badge = document.getElementById('station-badge-label');
+        if (badge) badge.textContent = 'FVI 2 · CH89';
         const backBtn = document.getElementById('btn-back-console');
-        if (backBtn) backBtn.href = '/index.html';
+        if (backBtn) backBtn.href = '/fvi2';
         const telBtn = document.getElementById('btn-open-telemetry');
-        if (telBtn) telBtn.href = '/telemetry.html';
+        if (telBtn) telBtn.href = '/fvi2/second';
+      } else {
+        const badge = document.getElementById('station-badge-label');
+        if (badge) badge.textContent = 'FVI 1 · CH88';
+        const backBtn = document.getElementById('btn-back-console');
+        if (backBtn) backBtn.href = '/fvi1';
+        const telBtn = document.getElementById('btn-open-telemetry');
+        if (telBtn) telBtn.href = '/fvi1/second';
       }
       populateHourSelectors();
       setupEventListeners();
